@@ -1,0 +1,70 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Mastercam MCP Bridge - NET-Hook add-in for Mastercam 2027 (.NET 10).
+
+    Build:   dotnet build -c Release
+    Install: ..\..\scripts\install-plugin.ps1
+
+    Override the Mastercam location with  -p:MastercamDir="D:\Path\To\mcam"
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <!-- Not used directly, but NETHook3_0 needs the real WindowsBase (MSB3277 without it). -->
+    <UseWPF>true</UseWPF>
+    <PlatformTarget>x64</PlatformTarget>
+    <Platforms>x64</Platforms>
+    <OutputType>Library</OutputType>
+    <AssemblyName>McamMcp</AssemblyName>
+    <RootNamespace>McamMcp</RootNamespace>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Version>1.0.2</Version>
+    <InformationalVersion>1.0.2</InformationalVersion>
+    <Authors>Jericka Rhodes</Authors>
+    <Copyright>Copyright (c) 2026 Jericka Rhodes</Copyright>
+    <!-- Keep build-machine folder names out of the DLL and PDB -->
+    <Deterministic>true</Deterministic>
+    <PathMap>$(MSBuildProjectDirectory)=/McamMcp</PathMap>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <!-- Mastercam's assemblies are mixed-mode; don't warn about processor architecture. -->
+    <ResolveAssemblyWarnOrErrorOnTargetArchitectureMismatch>None</ResolveAssemblyWarnOrErrorOnTargetArchitectureMismatch>
+    <MastercamDir Condition="'$(MastercamDir)' == ''">C:\Program Files\mcam</MastercamDir>
+    <McamScriptingDir>$(MastercamDir)\chooks\MCNetScripting</McamScriptingDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Supplied by Mastercam at runtime: never copy them to the output folder. -->
+    <Reference Include="NETHook3_0">
+      <HintPath>$(MastercamDir)\NETHook3_0.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <!-- Roslyn as shipped with Mastercam (used only by the opt-in execute_csharp command). -->
+    <Reference Include="Microsoft.CodeAnalysis">
+      <HintPath>$(McamScriptingDir)\Microsoft.CodeAnalysis.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Microsoft.CodeAnalysis.CSharp">
+      <HintPath>$(McamScriptingDir)\Microsoft.CodeAnalysis.CSharp.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Microsoft.CodeAnalysis.Scripting">
+      <HintPath>$(McamScriptingDir)\Microsoft.CodeAnalysis.Scripting.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Microsoft.CodeAnalysis.CSharp.Scripting">
+      <HintPath>$(McamScriptingDir)\Microsoft.CodeAnalysis.CSharp.Scripting.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="McamMcp.ft" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+.venv/
+plugin/**/bin/
+plugin/**/obj/
+*.user
+.vs/
+
+# Customer job files (models, drawings, NC) stay local
+/Part/

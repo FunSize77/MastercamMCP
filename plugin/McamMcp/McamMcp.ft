@@ -1,0 +1,32 @@
+###############################################################################
+# NET-Hook function table
+###############################################################################
+#
+# Name     : McamMcp.ft
+# NETHook  : McamMcp.dll
+# Purpose  : Mastercam MCP Bridge. Lets an MCP server (and the AI agents
+#            connected to it) drive Mastercam over a local named pipe.
+#
+# Install  : This .ft file goes in   <Mastercam>\chooks\
+#            McamMcp.dll goes in     <Mastercam>\chooks\McamMcp\
+#            (scripts\install-plugin.ps1 does this for you)
+#
+###############################################################################
+
+APPLICATION "McamMcp"
+
+FUNC_DLL   "chooks\McamMcp\McamMcp.dll"
+CATEGORY   "Add-Ins"
+
+# Starts the bridge (if not already running) and shows its status.
+FUNCTION NET "Run"
+    FNAME "MCP Bridge"
+END_FUNCTION
+
+# Stops the bridge's pipe server.
+FUNCTION NET "Stop"
+    FNAME "MCP Bridge - Stop"
+END_FUNCTION
+
+#
+# EOF
