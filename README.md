@@ -30,6 +30,16 @@ MCP client ──stdio──> mastercam_mcp (Python, FastMCP)
 
 ## Install
 
+### Ask your agent (easiest)
+
+Close Mastercam, then tell an agent that can run commands on your PC (Claude Code, Cursor, Codex, Windsurf, ...):
+
+> Install the Mastercam MCP server from https://github.com/FunSize77/MastercamMCP
+
+It downloads the latest release, checks the zip against its `.sha256`, runs `install.ps1` for that agent and tells you
+when to approve the UAC prompt. Restart the agent afterwards so it loads the new tools. Requirements are the same as
+below.
+
 ### From the release package (testers)
 
 Requirements: Windows, Mastercam 2027, Python 3.10+ (no .NET SDK). Unzip `mastercam-mcp-<version>.zip`, close

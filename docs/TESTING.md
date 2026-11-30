@@ -16,6 +16,10 @@ prove-out.**
 
 ## 2. Install
 
+**Easiest:** close Mastercam and tell an agent that can run commands on your PC (Claude Code, Cursor, Codex, ...):
+*"Install the Mastercam MCP server from https://github.com/FunSize77/MastercamMCP"*. Approve the UAC prompt when it
+asks, restart the agent, then go to step 4. To do it by hand:
+
 1. Close Mastercam.
 2. Unzip `mastercam-mcp-<version>.zip` anywhere.
 3. In that folder, Shift + right-click > *Open PowerShell window here*, then:
