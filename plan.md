@@ -99,7 +99,7 @@ The API has no Verify / Simulator / Machine Simulation calls (only their ribbon 
 1. Independent material removal from the posted NC (dexel / Z-map), compared with the part exported to STL: gouges,
    material left, rapids through stock, holder clearance. 3-axis and 3+2 first.
 2. Machine travel limits read from the machine definition.
-3. CIMCO Edit (its MCP is on this PC) as a second opinion: solid / machine simulation, collision and limit checks.
+3. An external NC simulator as a second opinion: solid / machine simulation, collision and limit checks.
 4. Mastercam Verify / Simulator through the ribbon + dialog layer, with screenshots and its collision report.
 
 Multiaxis, lathe, mill-turn, wire: the API only constructs 2D mill operations. The rest is reachable by operation
@@ -111,4 +111,4 @@ library import, parameter editing, and the ribbon + dialog layer, but needs a li
 2. More toolpaths: 2D dynamic / HST, 3D (optirough, scallop, waterline), multiaxis, lathe.
 3. Simulation and verification (collision, stock compare) with results returned to the agent.
 4. Machine and control definition building; post-processor editing and testing.
-5. Blueprint → SolidWorks → Mastercam pipeline using the SolidWorks MCP.
+5. Blueprint → CAD model → Mastercam pipeline.

@@ -19,7 +19,7 @@ namespace McamMcp.Commands
                 : FileManager.Open(false, path);
             if (!ok)
                 throw new CommandException($"Mastercam could not {(merge ? "merge" : "open")} '{path}'. " +
-                    "Check the file version is supported (e.g. SOLIDWORKS newer than this Mastercam release) and that the translator is licensed.",
+                    "Check the file version is supported (e.g. a CAD file saved by a newer release than this Mastercam can read) and that the translator is licensed.",
                     "OpenFailed");
             GraphicsManager.FitScreen();
             GraphicsManager.Repaint(true);
@@ -70,7 +70,7 @@ namespace McamMcp.Commands
 
         /// <summary>
         /// Formats Save As writes as real files (checked by their headers). IGES opens an options dialog and blocks;
-        /// SolidWorks names get a .mcam written under that name, so neither is offered.
+        /// native CAD part formats get a .mcam written under that name, so neither is offered.
         /// </summary>
         private static readonly Dictionary<string, string> ExportFormats = new(StringComparer.OrdinalIgnoreCase)
         {

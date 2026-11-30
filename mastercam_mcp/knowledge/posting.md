@@ -10,7 +10,7 @@
    rapids into the stock zone, moves outside the travel, cycle bottom above R, missing M30; per-tool Z range, feeds
    and speeds. Give it the machine's travel in program coordinates when you know them.
 5. `generate_setup_sheet` for the operator (tools, operations, offsets, cycle time, notes).
-6. Tell the user: simulate (Mastercam Verify / machine simulation, or CIMCO), dry run, prove out. Automation has not.
+6. Tell the user: simulate (Mastercam Verify / machine simulation, or the shop's NC simulator), dry run, prove out. Automation has not.
 
 ## Reading NC
 
