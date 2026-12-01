@@ -74,6 +74,7 @@ namespace McamMcp.Commands
             ["diameter_offset"] = t.DiameterOffset,
             ["rpm"] = t.RPM,
             ["feed"] = t.Feed,
+            ["tip_angle"] = t is Mastercam.Tools.ChamferMillTool ? t.TipAngle * 2 : t.TipAngle, // included angle
             ["is_drill"] = t.IsDrillTool,
             ["metric"] = t.IsMetric,
         };
@@ -159,6 +160,8 @@ namespace McamMcp.Commands
                 if (onlyDirty && !op.Dirty) continue;
                 try
                 {
+                    // A stock preview waits for Enter in the prompt area and the call never returns (see NoStockPreview).
+                    if (!op.Locked && ToolpathCommands.NoStockPreview(op)) ToolpathCommands.CommitOp(op);
                     if (op.Regenerate()) done.Add(id);
                     else errors.Add(new Result { ["id"] = id, ["name"] = op.Name, ["error"] = "regenerate returned false" });
                 }
@@ -187,12 +190,15 @@ namespace McamMcp.Commands
             return new Result { ["deleted"] = deleted };
         }
 
-        [Command("update_operation", Description = "Change basic operation parameters. Args: id, name, spindle_speed, feed_rate, plunge_rate, retract_rate, locked, length_offset, diameter_offset (all optional).")]
+        [Command("update_operation", Description = "Change basic operation parameters. Args: id, name, spindle_speed, feed_rate, plunge_rate, retract_rate, locked, length_offset, diameter_offset (all optional). A locked operation is refused unless the call unlocks it (locked: false).")]
         public static object? UpdateOperation(Args a)
         {
             var op = SearchManager.GetOperation(a.Int("id")) ?? throw new CommandException($"Operation {a.Int("id")} not found", "NotFound");
+            // A locked operation only accepts unlocking (alone or together with other changes).
+            bool unlocking = a.Has("locked") && !a.Bool("locked");
+            if (!unlocking && a.Raw.EnumerateObject().Any(p => p.Name is not ("id" or "locked"))) RequireUnlocked(op);
             if (a.Has("name")) op.Name = a.String("name");
-            if (a.Has("spindle_speed")) op.SpindleSpeed = a.Int("spindle_speed");
+            if (a.Has("spindle_speed")) op.SpindleSpeed = op.OperationTool is Mastercam.Tools.TapLHTool ? -Math.Abs(a.Int("spindle_speed")) : a.Int("spindle_speed");
             if (a.Has("feed_rate")) op.FeedRate = a.Double("feed_rate");
             if (a.Has("plunge_rate")) op.PlungeRate = a.Double("plunge_rate");
             if (a.Has("retract_rate")) op.RetractRate = a.Double("retract_rate");
@@ -203,6 +209,13 @@ namespace McamMcp.Commands
             op.Regenerate();
             OperationsManager.RefreshOperationsManager(true);
             return Describe(op);
+        }
+
+        /// <summary>Mastercam's lock protects an operation in the Toolpaths Manager, but the API changes it anyway.</summary>
+        internal static void RequireUnlocked(Operation op)
+        {
+            if (op.Locked)
+                throw new CommandException($"Operation {op.GetOperationID()} ('{op.Name}') is locked. Unlock it first (update_operation locked: false).", "Locked");
         }
 
         [Command("cycle_time", Description = "Estimated cycle time in seconds, per operation and total. Args: ids (optional).")]
@@ -220,7 +233,7 @@ namespace McamMcp.Commands
             return new Result { ["operations"] = per, ["total_seconds"] = Math.Round(per.Sum(p => (double)p["seconds"]!), 2) };
         }
 
-        [Command("post_operations", Description = "Post-process to NC. Args: output_dir (folder for .nc), ids (optional; default all), also_nci (bool). Returns the NC files written.")]
+        [Command("post_operations", Description = "Post-process to NC. Args: output_dir (folder for .nc), ids (optional; default all), also_nci (bool: the NCI, which Mastercam writes to its own NCI folder, is copied to output_dir). Returns the NC (and NCI) files written.")]
         public static object? PostOperations(Args a)
         {
             var all = SearchManager.GetOperations() ?? Array.Empty<Operation>();
@@ -257,6 +270,18 @@ namespace McamMcp.Commands
                 .Where(fi => !fi.Extension.Equals(".nci", StringComparison.OrdinalIgnoreCase) || nci)
                 .Select(fi => new Result { ["path"] = fi.FullName, ["bytes"] = fi.Length })
                 .ToList();
+            if (nci)
+            {
+                foreach (var src in ops.Select(o => SystemCommands.Safe(() => o.NCIName)).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase))
+                {
+                    if (!File.Exists(src)) continue;
+                    var to = Path.Combine(outDir, Path.GetFileName(src));
+                    if (string.Equals(Path.GetFullPath(src), Path.GetFullPath(to), StringComparison.OrdinalIgnoreCase)) continue;
+                    File.Copy(src, to, overwrite: true);
+                    if (!written.Any(w => string.Equals((string)w["path"]!, to, StringComparison.OrdinalIgnoreCase)))
+                        written.Add(new Result { ["path"] = to, ["bytes"] = new FileInfo(to).Length, ["copied_from"] = src });
+                }
+            }
             if (written.Count == 0)
                 throw new CommandException($"Posting finished but no NC file appeared in '{outDir}'. Check the machine definition has a post processor and see the Mastercam event log.", "PostFailed");
             var r = new Result { ["output_dir"] = outDir, ["files"] = written, ["operations_posted"] = ops.Length };
@@ -266,7 +291,50 @@ namespace McamMcp.Commands
                 r["dirty_operations"] = stale;
                 r["warning"] = $"Operations {string.Join(", ", stale)} failed to regenerate and posted no motion. Fix them (see messages) and post again before running this program.";
             }
+            if (UnreachablePlanes(ops, written.Select(w => (string)w["path"]!)) is { } planes)
+            {
+                r["unreachable_planes"] = planes;
+                string note = "The program uses one rotary axis, but no single axis can turn the tool to every one of these tool planes " +
+                    "(their normals make different angles with every machine axis). At least one plane is unreachable; the post output a " +
+                    "rotary position for it anyway. Do not run this program until each plane is checked against the machine.";
+                r["warning"] = r.TryGetValue("warning", out var w0) ? $"{w0} {note}" : note;
+            }
             return r;
+        }
+
+        /// <summary>
+        /// A 4-axis machine turns the part about one axis, so every tool plane it can reach makes the same angle with that axis.
+        /// When the NC uses exactly one rotary letter and no world axis has that property, some plane is unreachable. The post
+        /// does not report it (the generic HMC post outputs B-90 for a Top plane). A job that only uses one plane is not checked.
+        /// </summary>
+        private static List<Result>? UnreachablePlanes(IEnumerable<Operation> ops, IEnumerable<string> files)
+        {
+            var planes = ops.Select(o => { try { return o.ToolPlane; } catch { return null; } }).OfType<MCView>()
+                .GroupBy(v => v.ViewID).Select(g => g.First()).ToList();
+            if (planes.Count < 2) return null;
+            var letters = new HashSet<char>();
+            foreach (var f in files.Where(f => !f.EndsWith(".nci", StringComparison.OrdinalIgnoreCase)))
+            {
+                string text;
+                try { text = File.ReadAllText(f); } catch { continue; }
+                text = System.Text.RegularExpressions.Regex.Replace(text, @"\([^)]*\)|;.*", "");
+                foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(text, @"(?<![A-Z])([ABC])\s*[-+]?(\d|\.\d)"))
+                    letters.Add(m.Groups[1].Value[0]);
+            }
+            if (letters.Count != 1) return null;
+            var normals = planes.Select(v => (v, n: v.ViewMatrix.Row3)).ToList();
+            double[][] axes = { new[] { 1.0, 0, 0 }, new[] { 0, 1.0, 0 }, new[] { 0, 0, 1.0 } };
+            foreach (var ax in axes)
+            {
+                var dots = normals.Select(p => Math.Abs(p.n.x * ax[0] + p.n.y * ax[1] + p.n.z * ax[2])).ToList();
+                if (dots.Max() - dots.Min() < 1e-3) return null;
+            }
+            return normals.Select(p => new Result
+            {
+                ["plane"] = p.v.ViewName,
+                ["normal"] = new[] { Math.Round(p.n.x, 6), Math.Round(p.n.y, 6), Math.Round(p.n.z, 6) },
+                ["rotary_axis_letter"] = letters.First().ToString(),
+            }).ToList();
         }
 
         private static Dictionary<string, DateTime> Snapshot(string dir) =>

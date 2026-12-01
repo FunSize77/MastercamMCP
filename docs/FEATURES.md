@@ -75,7 +75,7 @@ Plus `knowledge` (curated guides and an API cookbook) so agents reason from how 
 | Create wireframe: points, lines, arcs, circles, rectangles (corner radius), polylines in any plane at any depth (`create_geometry`); delete by id or level | API `*Geometry` classes | ✅ / 🔜 polygons, splines, text |
 | Modify: trim/break/extend, offset chain, fillet/chamfer chains, project, join | API (`SearchManager.Create*`, `Chain.OffsetChain2D`) + ribbon | 🔜 |
 | Transform: translate, rotate, mirror, scale, array, roll, stretch | `Geometry.Xform*` | 🔜 |
-| Solids: extrude, revolve, boolean, shell, thicken, fillet, chamfer; history tree | API (`SearchManager.CreateSolid*`) + ribbon | 🔜 |
+| Solids: extrude and revolve (new body, cut, boss, draft angle), constant fillet, chamfer, booleans, faces and edges with their positions (`create_solid`, `fillet_solid`, `chamfer_solid`, `boolean_solids`, `list_solids`); shell, thicken, history edits | API (`SolidOperations`, `SearchManager.CreateSolid*`) + ribbon | ✅ / 🔜 shell, thicken, history |
 | **Model prep**: push-pull, move/remove faces, remove fillets/holes, split solid, simplify for CAM | Ribbon Model Prep tab + dialog | 🗺 |
 | Surfaces & mesh: create/repair/offset surfaces; mesh from STL; mesh to solid | Ribbon | 🗺 |
 | Drafting: dimensions, notes, hole tables, hatch | Ribbon Drafting | 🗺 |

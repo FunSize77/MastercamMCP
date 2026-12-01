@@ -78,7 +78,10 @@ namespace McamMcp
                     await pipe.WaitForConnectionAsync(ct).ConfigureAwait(false);
                     var connected = pipe;
                     pipe = null;
-                    _ = Task.Run(() => ServeClientAsync(connected, ct), ct);
+                    // Never fire-and-forget a Task that can fault: an unobserved Task exception reaches Mastercam's crash
+                    // reporter when the GC finalizes it ("Mastercam has stopped working" while Mastercam keeps running).
+                    _ = Task.Run(() => ServeClientAsync(connected, ct), ct).ContinueWith(
+                        t => Log.Error("Pipe client task failed", t.Exception), TaskContinuationOptions.OnlyOnFaulted);
                 }
                 catch (OperationCanceledException)
                 {
@@ -142,6 +145,11 @@ namespace McamMcp
                 }
             }
             }
+            // Disposing the writer flushes what is left of a reply; when the client hung up mid-reply (it timed out on a
+            // long call) that flush throws IOException, outside the loop's handlers.
+            catch (IOException) { }
+            catch (ObjectDisposedException) { }
+            catch (Exception ex) { Log.Error("Pipe client cleanup error", ex); }
             finally
             {
                 Release(pipe);

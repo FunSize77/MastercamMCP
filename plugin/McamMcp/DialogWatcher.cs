@@ -155,7 +155,10 @@ namespace McamMcp
             var texts = new List<string>();
             EnumChildWindows(h, (c, _) =>
             {
-                if (ClassOf(c) == "Static" && IsWindowVisible(c) && TextOf(c) is { Length: > 0 } t) texts.Add(t);
+                // The message is in a Static, or (Mastercam's own warnings) a read-only Edit.
+                string cls = ClassOf(c);
+                bool readOnlyEdit = cls == "Edit" && (GetWindowLongPtr(c, GWL_STYLE).ToInt64() & ES_READONLY) != 0;
+                if ((cls == "Static" || readOnlyEdit) && IsWindowVisible(c) && TextOf(c) is { Length: > 0 } t) texts.Add(t);
                 return true;
             }, IntPtr.Zero);
             return new Result
@@ -173,8 +176,16 @@ namespace McamMcp
             {
                 if (ClassOf(c) == "Button" && IsWindowVisible(c) && IsWindowEnabled(c))
                 {
-                    string t = TextOf(c).Replace("&", "").Trim();
-                    if (t.Length > 0) list.Add((c, t));
+                    // Only push buttons answer a dialog. A "Don't display this message again" check box is a Button too:
+                    // clicking it as the only button left the oscillate warning (icon-only OK button) open.
+                    // Mastercam's own warnings draw their OK button themselves (BS_OWNERDRAW, no text, control ID IDOK).
+                    long kind = GetWindowLongPtr(c, GWL_STYLE).ToInt64() & BS_TYPEMASK;
+                    if (kind is BS_PUSHBUTTON or BS_DEFPUSHBUTTON or BS_OWNERDRAW)
+                    {
+                        string t = TextOf(c).Replace("&", "").Trim();
+                        if (t.Length == 0) t = GetDlgCtrlID(c) switch { 1 => "OK", 2 => "Cancel", 3 => "Abort", 4 => "Retry", 5 => "Ignore", 6 => "Yes", 7 => "No", 8 => "Close", _ => "(icon)" };
+                        list.Add((c, t));
+                    }
                 }
                 return true;
             }, IntPtr.Zero);
@@ -209,6 +220,8 @@ namespace McamMcp
             return sb.ToString();
         }
 
+        private const int GWL_STYLE = -16;
+        private const long BS_TYPEMASK = 0xF, BS_PUSHBUTTON = 0, BS_DEFPUSHBUTTON = 1, BS_OWNERDRAW = 0xB, ES_READONLY = 0x800;
         private const uint BM_CLICK = 0x00F5;
         private const uint WM_COMMAND = 0x0111;
         private const int IDCANCEL = 2;
@@ -222,6 +235,8 @@ namespace McamMcp
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowTextLength(IntPtr h);
         [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr h);
         [DllImport("user32.dll")] private static extern bool IsWindowEnabled(IntPtr h);
+        [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] private static extern IntPtr GetWindowLongPtr(IntPtr h, int index);
+        [DllImport("user32.dll")] private static extern int GetDlgCtrlID(IntPtr h);
         [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
     }
 }

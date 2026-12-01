@@ -125,7 +125,15 @@ namespace McamMcp.Commands
             ArcGeometry Arc(double[] c, double r, double s, double t)
             {
                 if (r <= 0) throw new CommandException($"entities[{i}]: radius must be > 0", "ArgumentError");
-                return new ArcGeometry(plane, W(c), r, s, t);
+                // ArcGeometry takes its center in the view's axes (world point dotted with each matrix row, no origin),
+                // not in world coordinates: passing the world point put arcs in side planes in the wrong place.
+                var w = W(c);
+                var m = plane.ViewMatrix;
+                var v = new Point3D(
+                    w.x * m.Row1.x + w.y * m.Row1.y + w.z * m.Row1.z,
+                    w.x * m.Row2.x + w.y * m.Row2.y + w.z * m.Row2.z,
+                    w.x * m.Row3.x + w.y * m.Row3.y + w.z * m.Row3.z);
+                return new ArcGeometry(plane, v, r, s, t);
             }
             LineGeometry Line(double[] p, double[] q) => new(W(p), W(q));
 

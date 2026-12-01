@@ -111,7 +111,8 @@ def check_nc(
             pos[2] = None  # tool change position is machine-specific
         if "S" in val:
             rpm = val["S"]
-        if 3 in m_codes or 4 in m_codes:
+        # M29 S..: rigid-tap mode; the control runs the spindle in sync with Z in the following G84/G74.
+        if 3 in m_codes or 4 in m_codes or 29 in m_codes:
             spindle_on = True
             if rpm <= 0:
                 issue(n, "error", "Spindle started with S0")

@@ -7,6 +7,7 @@ using Mastercam.Database;
 using Mastercam.Database.Types;
 using Mastercam.GeometryUtility;
 using Mastercam.IO;
+using Mastercam.Math;
 using Mastercam.Support;
 
 namespace McamMcp.Commands
@@ -120,7 +121,7 @@ namespace McamMcp.Commands
                     case LineGeometry l: Add(l.Data.Point1.x, l.Data.Point1.y, l.Data.Point1.z); Add(l.Data.Point2.x, l.Data.Point2.y, l.Data.Point2.z); break;
                     case PointGeometry p: Add(p.Data.x, p.Data.y, p.Data.z); break;
                     case ArcGeometry a:
-                        var c = a.Data.CenterPoint; double r = a.Data.Radius;
+                        var c = ArcCenterWorld(a); double r = a.Data.Radius;
                         // Arcs drawn in Top lie flat at their center Z; for other planes bound the full sphere.
                         double rz = string.Equals(a.View?.ViewName, "Top", StringComparison.OrdinalIgnoreCase) ? 0 : r;
                         Add(c.x - r, c.y - r, c.z - rz); Add(c.x + r, c.y + r, c.z + rz); break;
@@ -205,7 +206,9 @@ namespace McamMcp.Commands
             switch (g)
             {
                 case ArcGeometry arc:
-                    r["center"] = new[] { R(arc.Data.CenterPoint.x), R(arc.Data.CenterPoint.y), R(arc.Data.CenterPoint.z) };
+                    var wc = ArcCenterWorld(arc);
+                    r["center"] = new[] { R(wc.x), R(wc.y), R(wc.z) };
+                    r["plane"] = arc.View?.ViewName;
                     r["radius"] = R(arc.Data.Radius);
                     r["start_angle"] = R(arc.Data.StartAngleDegrees);
                     r["end_angle"] = R(arc.Data.EndAngleDegrees);
@@ -219,6 +222,18 @@ namespace McamMcp.Commands
                     break;
             }
             return r;
+        }
+
+        /// <summary>An arc's center is stored in its view's axes (view = world dotted with each matrix row); this is world.</summary>
+        internal static Point3D ArcCenterWorld(ArcGeometry a)
+        {
+            var c = a.Data.CenterPoint;
+            if (a.View is not { } v) return c;
+            var m = v.ViewMatrix;
+            return new Point3D(
+                c.x * m.Row1.x + c.y * m.Row2.x + c.z * m.Row3.x,
+                c.x * m.Row1.y + c.y * m.Row2.y + c.z * m.Row3.y,
+                c.x * m.Row1.z + c.y * m.Row2.z + c.z * m.Row3.z);
         }
 
         internal static string GeometryKind(Geometry g) => g switch

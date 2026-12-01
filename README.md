@@ -7,7 +7,7 @@ It is a standard MCP server, not tied to one AI vendor: it works with any MCP cl
 Cursor, VS Code, Windsurf, OpenAI Codex CLI, Gemini CLI, LM Studio, ...) and any model that can call tools, including
 local models (see `examples/ollama_agent.py`). Tested: Claude, and a 4B local Gemma model through Ollama.
 
-Status: **1.0.2**. Verified live on Mastercam 2027 Update 1 (29.1.193.0). See [docs/FEATURES.md](docs/FEATURES.md)
+Status: **1.1.0**. Verified live on Mastercam 2027 Update 1 (29.1.193.0). See [docs/FEATURES.md](docs/FEATURES.md)
 for the full feature map and roadmap (machine/control definitions, simulation, post editing, ...).
 
 ## Architecture
@@ -136,6 +136,7 @@ reference for other harnesses.
 | Files | `open_file`, `new_file`, `save_file`, `export_file` (STEP, Parasolid, ACIS, STL, DXF), `screenshot` |
 | Part | `get_part_info`, `get_extents`, `list_levels`, `list_geometry` |
 | Wireframe | `create_geometry`, `delete_geometry`, `set_level` |
+| Solids | `create_solid` (extrude, revolve: new body, cut, boss, draft), `fillet_solid`, `chamfer_solid`, `boolean_solids`, `list_solids` |
 | Planes | `list_planes`, `create_plane`, `update_plane`, `set_planes` (WCS, tool and construction planes, work offsets) |
 | Setup | `list_machine_groups`, `create_machine_group`, `set_output_folder`, `set_stock`, `create_toolpath_group`, `set_active_group` |
 | Tools | `list_tools`, `list_library_tools`, `create_tool` (22 tool types) |

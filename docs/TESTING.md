@@ -97,3 +97,22 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -Uninstall
 
 This removes the add-in, the Python package and the startup setting. Remove the `mastercam` entry from your client's
 configuration if you added one (the installer left a `.bak-<time>` copy of each file it changed).
+
+## 6. Live test parts (for developers)
+
+`parts/Test Parts` in the repository holds example parts that drive a running Mastercam through the MCP and check
+the results independently:
+
+* 01–06 program mill parts: posted NC checked by a Z-map against the design, machine limits, edits, `run_job`.
+* 07 Turned Shaft and 08 Dome and Pocket model a lathe part and a 3D part with the solid tools. The model and its stock
+  are checked against the design numbers and an independent reference model.
+
+With Mastercam open and the add-in loaded:
+
+```
+python "parts/Test Parts/run_tests.py"            # every part
+python "parts/Test Parts/run_tests.py" 07 08      # some parts
+```
+
+Each part writes `results/` (a report, every tool call, screenshots). `parts/Test Parts/RESULTS.md` has the last
+run of each part.

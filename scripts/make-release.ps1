@@ -3,7 +3,7 @@
   Builds the release package: dist\mastercam-mcp-<version>.zip (+ .sha256).
 
 .DESCRIPTION
-  The zip holds the prebuilt add-in (addin\, without debug symbols), the Python wheel, install.ps1 (one-step install, no .NET SDK),
+  The zip holds the prebuilt add-in (addin\), the Python wheel, install.ps1 (one-step install, no .NET SDK),
   scripts\install-plugin.ps1, README.md, TESTING.md and FEATURES.md. Needs the .NET 10 SDK and Python with pip.
 #>
 [CmdletBinding()]
@@ -26,8 +26,7 @@ try {
     Write-Host "Building the add-in ..."
     dotnet build plugin\McamMcp -c Release -nologo -v q -p:MastercamDir="$MastercamDir"
     if ($LASTEXITCODE -ne 0) { throw "Add-in build failed" }
-    # No .pdb: its Source Link record holds the build machine's folder names, and testers do not need it.
-    foreach ($f in 'McamMcp.dll', 'McamMcp.ft') { Copy-Item (Join-Path 'plugin\McamMcp\bin\Release' $f) (Join-Path $stage 'addin') }
+    foreach ($f in 'McamMcp.dll', 'McamMcp.ft', 'McamMcp.pdb') { Copy-Item (Join-Path 'plugin\McamMcp\bin\Release' $f) (Join-Path $stage 'addin') }
 
     Write-Host "Building the wheel ..."
     if (Test-Path build) { Remove-Item build -Recurse -Force }   # stale build\lib files would end up in the wheel

@@ -22,13 +22,8 @@
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
     <ImplicitUsings>disable</ImplicitUsings>
-    <Version>1.0.2</Version>
-    <InformationalVersion>1.0.2</InformationalVersion>
-    <Authors>Jericka Rhodes</Authors>
-    <Copyright>Copyright (c) 2026 Jericka Rhodes</Copyright>
-    <!-- Keep build-machine folder names out of the DLL and PDB -->
-    <Deterministic>true</Deterministic>
-    <PathMap>$(MSBuildProjectDirectory)=/McamMcp</PathMap>
+    <Version>1.1.0</Version>
+    <InformationalVersion>1.1.0</InformationalVersion>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <EnableDynamicLoading>true</EnableDynamicLoading>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>

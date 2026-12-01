@@ -16,7 +16,11 @@ Closed chains are oriented **clockwise seen from the tool plane**. So for a clos
 * `comp_side: left` = outside of the shape (an OD profile),
 * `comp_side: right` = inside (a pocket wall cut with a contour).
 
-Open chains keep their natural direction; check the toolpath with a screenshot.
+Open chains run in the drawn direction of their curves, starting at the first one drawn (database order), so draw
+an open profile end to end in the direction you want to cut it: `comp_side: left` is left of that direction. On its
+own Mastercam picks either end, and a slot drawn top edge, end, bottom edge came back reversed and was cut on the
+outside. Still check every open-chain contour before posting: `operation_stats` gives the toolpath extents in
+**world / WCS** coordinates (not the tool plane), so convert the wall you expect into world X/Y/Z and compare.
 
 ## When chaining fails
 

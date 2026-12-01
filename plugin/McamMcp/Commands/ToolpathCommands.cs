@@ -51,7 +51,7 @@ namespace McamMcp.Commands
             ["radius_mill"] = typeof(Mastercam.Tools.RadiusMillTool),
         };
 
-        [Command("create_tool", Description = "Create a tool in the part. Args: type (flat_endmill, bull_endmill, ball_endmill, drill, spot_drill, center_drill, tap_rh, tap_lh, reamer, bore_bar, counterbore, countersink, chamfer_mill, face_mill, slot_mill, thread_mill, high_feed_mill, engrave, taper_mill, lollipop, dovetail, radius_mill), diameter, number (default next free), corner_radius, length_offset/diameter_offset (default number), length, flute_length, shoulder_length, flutes, tip_angle, threads (taps: threads per inch, or pitch in mm for metric parts - without it taps post F0), name, rpm, feed, plunge_feed, retract_feed.")]
+        [Command("create_tool", Description = "Create a tool in the part. Args: type (flat_endmill, bull_endmill, ball_endmill, drill, spot_drill, center_drill, tap_rh, tap_lh, reamer, bore_bar, counterbore, countersink, chamfer_mill, face_mill, slot_mill, thread_mill, high_feed_mill, engrave, taper_mill, lollipop, dovetail, radius_mill), diameter, number (default next free), corner_radius, length_offset/diameter_offset (default number), length, flute_length, shoulder_length, flutes, tip_angle (included angle, e.g. 90 for a 90-degree chamfer mill or spot drill), threads (taps: threads per inch, or pitch in mm for metric parts - without it taps post F0), name, rpm, feed, plunge_feed, retract_feed.")]
         public static object? CreateTool(Args a)
         {
             string type = a.String("type");
@@ -73,7 +73,8 @@ namespace McamMcp.Commands
             if (a.Has("flute_length")) tool.FluteLength = a.Double("flute_length");
             if (a.Has("shoulder_length")) tool.ShoulderLength = a.Double("shoulder_length");
             if (a.Has("flutes")) tool.Flutes = (short)a.Int("flutes");
-            if (a.Has("tip_angle")) tool.TipAngle = a.Double("tip_angle");
+            // tip_angle is the included angle. A chamfer mill stores the half angle (90 failed to regenerate; 45 gave a 90-degree tool).
+            if (a.Has("tip_angle")) tool.TipAngle = tool is Mastercam.Tools.ChamferMillTool ? a.Double("tip_angle") / 2 : a.Double("tip_angle");
             if (a.Has("rpm")) tool.RPM = a.Int("rpm");
             if (a.Has("feed")) tool.Feed = a.Double("feed");
             if (a.Has("plunge_feed")) tool.PlungeFeed = a.Double("plunge_feed");
@@ -101,7 +102,7 @@ namespace McamMcp.Commands
 
         // ------------------------------------------------------------------ toolpaths
 
-        [Command("create_contour", Description = "2D contour. Args: tool_number, depth, chain (see below), subtype (basic, chamfer_2d, ramp_2d, remachining_2d, oscillate_2d), comp_type (computer, control, wear, reverse_wear, off), comp_side (left, right), leave_stock (walls, default 0), leave_stock_floor (default 0), lead {line, arc_radius} (default 100% of the tool) or false, depth_cuts {max_rough_step, finish_cuts, finish_step}, linking, feeds, name, parameters. " + ChainHelp)]
+        [Command("create_contour", Description = "2D contour. Args: tool_number, depth, chain (see below), subtype (basic, chamfer_2d, ramp_2d, remachining_2d, oscillate_2d), comp_type (computer, control, wear, reverse_wear, off), comp_side (left, right), leave_stock (walls, default 0), leave_stock_floor (default 0), lead {line, arc_radius} (default 100% of the tool) or false, depth_cuts {max_rough_step, finish_cuts, finish_step}, oscillate {distance, depth} (oscillate_2d: the tool moves up and down by depth over each distance; the deepest point is the requested depth), linking, feeds, name, parameters. " + ChainHelp)]
         public static object? CreateContour(Args a)
         {
             var op = OperationBaseline.Apply(new ContourOperation(), out var baseline);
@@ -145,6 +146,15 @@ namespace McamMcp.Commands
                 if (d.FinishCuts is { } fc) dc.FinishNumberCuts = fc;
                 if (d.FinishStep is { } fs) dc.FinishStep = fs;
                 op.DepthCuts = dc;
+            }
+            if (a.Has("oscillate"))
+            {
+                var oArgs = new Args(a.Raw.GetProperty("oscillate"));
+                var osc = op.Oscillate;
+                if (oArgs.Has("distance")) osc.OscillationDistance = oArgs.Double("distance");
+                if (oArgs.Has("depth")) osc.MaximumDepth = oArgs.Double("depth");
+                if (osc.OscillationDistance <= 0 || osc.MaximumDepth < 0) throw new CommandException("oscillate distance must be > 0 and depth >= 0", "ArgumentError");
+                op.Oscillate = osc;
             }
             op.SetChainArray(Chains(op, a, closedOnly: false));
             return Finish(op, a, "Contour", baseline);
@@ -307,7 +317,7 @@ namespace McamMcp.Commands
                 var f = fin.Finish;
                 f.Enabled = true;
                 f.NumberPasses = fArgs.OptInt("passes", 1);
-                f.PassSpacing = fArgs.OptDouble("spacing", 0.005);
+                f.PassSpacing = fArgs.OptDouble("spacing", SettingsManager.Metric ? 0.12 : 0.005); // .005 in a metric part was 0.005 mm
                 fin.Finish = f;
                 op.Finishing = fin;
             }
@@ -384,7 +394,7 @@ namespace McamMcp.Commands
         }
 
         private const string ChainHelp =
-            "chain: {entity_ids:[..]} chains exactly those curves; {level?, depth?, closed_only?} chains the curves lying flat in the tool plane (omit for all levels). If they are at several depths, depth (plane Z, or 'all') is required. Closed chains run clockwise seen from the plane. " + OpHelp;
+            "chain: {entity_ids:[..]} chains exactly those curves; {level?, depth?, closed_only?} chains the curves lying flat in the tool plane (omit for all levels). If they are at several depths, depth (plane Z, or 'all') is required. Closed chains run clockwise seen from the plane; open chains run in the drawn direction of their curves, starting at the first one drawn. " + OpHelp;
 
         private const string OpHelp =
             "linking: {clearance, retract, feed_plane, top_stock, *_incremental, clearance_on, retract_on, rapid_retract}: heights given are absolute unless *_incremental; depth too (depth_incremental). For drilling, feed_plane is the R plane. " +
@@ -470,6 +480,9 @@ namespace McamMcp.Commands
                 if (result.Length == 0)
                     throw new CommandException("Chaining found nothing. Check entity ids / level (list_geometry, list_levels); pockets need closed boundaries.", "NoChains");
                 ChainManager.RelinkChains(ref result); // a filtered array still links to the chains left out
+                // ChainGeometry picks either end of an open chain: a slot drawn top -> left end -> bottom came back reversed,
+                // so comp_side left cut outside it. Database order makes the cutter side follow the drawn curves.
+                if (result.Any(x => !x.IsClosed)) ChainManager.OrientOpenChainsInDatabaseOrder(ref result);
 
                 var wanted = geo.Select(g => g.GetEntityID()).ToHashSet();
                 foreach (var ch in result)
@@ -505,7 +518,7 @@ namespace McamMcp.Commands
         private static readonly MethodInfo? ClearChainingFlags =
             typeof(SelectionManager).GetMethod("UnselectAllGeometryForChaining", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic, Type.EmptyTypes);
 
-        private static void ClearChaining()
+        internal static void ClearChaining()
         {
             SelectionManager.UnselectAllGeometry();
             ClearChainingFlags?.Invoke(null, null);
@@ -655,6 +668,8 @@ namespace McamMcp.Commands
             op.OperationTool = tool;
             op.Name = a.OptString("name") ?? $"{kind} - {tool.Name}";
             op.SpindleSpeed = a.Has("spindle_speed") ? a.Int("spindle_speed") : Convert.ToInt32(tool.RPM);
+            // A left-hand tap's spindle direction is read-only on the tool; a negative (CCW) speed posts M4 and G74.
+            if (tool is Mastercam.Tools.TapLHTool) op.SpindleSpeed = -Math.Abs(op.SpindleSpeed);
             op.FeedRate = a.Has("feed_rate") ? a.Double("feed_rate") : tool.Feed;
             op.PlungeRate = a.Has("plunge_rate") ? a.Double("plunge_rate") : tool.PlungeFeed > 0 ? tool.PlungeFeed : op.FeedRate;
             // The operation has its own H/D numbers; new operations come up with stale ones, so copy the tool's.
@@ -673,16 +688,24 @@ namespace McamMcp.Commands
             if (k.Has("feed_plane"))
             {
                 bool inc = k.Bool("feed_plane_incremental", false);
-                double fp = k.Double("feed_plane");
-                // Drill cycles: Mastercam adds top of stock to an absolute R plane (R-.225 over a Z-.325 face posted R-.55).
-                // Give it the same height as an increment above the top of stock instead.
-                if (!inc && op is DrillBasedOperation && op is not CircleMillOperation && op is not HelixBoreOperation && k.Has("top_stock") && !k.Bool("top_stock_incremental", false))
-                {
-                    fp -= k.Double("top_stock");
-                    inc = true;
-                }
-                l.FeedPlane = fp;
+                l.FeedPlane = k.Double("feed_plane");
                 l.FeedPlaneIncremental = inc;
+                // Drill cycles have one absolute/incremental setting for the retract and the R plane (feed plane):
+                // Mastercam keeps FeedPlaneIncremental equal to RetractIncremental and drops a different value. New
+                // operations default the retract to incremental, so an "absolute" R plane posted above each hole top
+                // (R-.225 over a Z-.325 face posted R-.55). The R plane's mode wins; a retract given in the other mode is
+                // converted through an absolute top of stock, or refused.
+                if (op is DrillBasedOperation && op is not CircleMillOperation && op is not HelixBoreOperation)
+                {
+                    if (k.Has("retract") && k.Bool("retract_incremental", false) != inc)
+                    {
+                        if (!k.Has("top_stock") || k.Bool("top_stock_incremental", false))
+                            throw new CommandException("Drill cycles use one absolute/incremental setting for retract and feed_plane (the R plane). " +
+                                "Give both the same *_incremental, or an absolute top_stock to convert the retract.", "ArgumentError");
+                        l.Retract = k.Double("retract") + (inc ? -k.Double("top_stock") : k.Double("top_stock"));
+                    }
+                    l.RetractIncremental = inc;
+                }
             }
             if (k.Has("top_stock")) { l.TopStock = k.Double("top_stock"); l.TopStockIncremental = k.Bool("top_stock_incremental", false); }
             if (k.Has("clearance_on")) l.ClearanceOn = k.Bool("clearance_on");
@@ -697,7 +720,16 @@ namespace McamMcp.Commands
                 op.ConstructionPlane = plane;
             }
 
+            NoStockPreview(op);
             var applied = a.Has("parameters") ? ParameterPaths.Apply(op, a.Raw.GetProperty("parameters")) : new List<string>();
+            // Oscillate contours go Oscillate.MaximumDepth (default .5) *below* the contour depth: asked for Z-.75, the tool
+            // reached Z-1.25. Keep the requested depth as the deepest point by raising the contour depth.
+            double oscillateRaise = 0;
+            if (op is ContourOperation oc && oc.CutParams.ContourSubtype == ContourSubtypeType.Oscillate2D && oc.Oscillate.MaximumDepth > 0)
+            {
+                oscillateRaise = oc.Oscillate.MaximumDepth;
+                var ol = op.Linking; ol.Depth += oscillateRaise; op.Linking = ol;
+            }
 
             // CircleMillOperation derives from DrillBasedOperation, but DrillBasedOperation.Commit(bool) on a circle mill
             // kills Mastercam (fail-fast in MCCore.dll); it has its own Commit().
@@ -723,9 +755,55 @@ namespace McamMcp.Commands
             if (baseline.Warning is { } bw) r["warning"] = r.TryGetValue("warning", out var w) ? $"{w} {bw}" : bw;
             if (baseline.MoveToEnd) r["note"] = "Added at the end of its toolpath group.";
             if (applied.Count > 0) r["parameters_set"] = applied;
+            if (oscillateRaise > 0) r["oscillate"] = $"The contour runs at depth {a.Double("depth") + oscillateRaise:0.####} and oscillates {oscillateRaise:0.####} down to the requested {a.Double("depth"):0.####}.";
             if (op is ChainBasedOperation cbo) r["chains"] = SystemCommands.Safe(() => cbo.GetChainArray()?.Length);
             return r;
         }
+
+        /// <summary>
+        /// Remachining comes up with Remachining.DisplayStock on: regenerating then shows "Machinable area for rough tool" and
+        /// "Remaining stock" and waits for Enter in Mastercam's prompt area, which is not a dialog, so the call never returned
+        /// (and that Mastercam calculated no toolpaths afterwards). Turn every such preview off.
+        /// </summary>
+        internal static bool NoStockPreview(Operation op)
+        {
+            bool changed = false;
+            // Groups are properties (Roughing) or public fields (Remachining) holding value types.
+            var groups = op.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance)
+                .Where(p => p.CanRead && p.CanWrite && p.GetIndexParameters().Length == 0)
+                .Select(p => (type: p.PropertyType, get: (Func<object?>)(() => p.GetValue(op)), set: (Action<object?>)(v => p.SetValue(op, v))))
+                .Concat(op.GetType().GetFields(BindingFlags.Public | BindingFlags.Instance).Where(f => !f.IsInitOnly)
+                .Select(f => (type: f.FieldType, get: (Func<object?>)(() => f.GetValue(op)), set: (Action<object?>)(v => f.SetValue(op, v)))));
+            foreach (var g in groups)
+            {
+                var flag = (MemberInfo?)g.type.GetProperty("DisplayStock") ?? g.type.GetField("DisplayStock");
+                if (flag is null) continue;
+                try
+                {
+                    object? group = g.get();
+                    if (group is null) continue;
+                    if (flag is PropertyInfo pi && pi.CanWrite && pi.PropertyType == typeof(bool))
+                    {
+                        if (!(bool)pi.GetValue(group)!) continue;
+                        pi.SetValue(group, false);
+                    }
+                    else if (flag is FieldInfo fi && fi.FieldType == typeof(bool))
+                    {
+                        if (!(bool)fi.GetValue(group)!) continue;
+                        fi.SetValue(group, false);
+                    }
+                    else continue;
+                    g.set(group); // value types: write the changed (boxed) copy back
+                    changed = true;
+                }
+                catch { /* a group that cannot be changed keeps Mastercam's setting */ }
+            }
+            return changed;
+        }
+
+        /// <summary>Commit with the call each operation type needs (DrillBasedOperation.Commit(bool) kills Mastercam on a circle mill).</summary>
+        internal static bool CommitOp(Operation op) =>
+            op switch { CircleMillOperation c => c.Commit(), HelixBoreOperation h => h.Commit(), DrillBasedOperation d => d.Commit(false), _ => op.Commit() };
 
         /// <summary>
         /// Reading defaults through a temporary machine group leaves the insert point at the top of the toolpath group, so
@@ -756,13 +834,15 @@ namespace McamMcp.Commands
             };
         }
 
-        [Command("set_operation_parameters", Description = "Set any operation parameters by path, then regenerate. Args: id, parameters {\"Linking.Depth\": -0.5, \"DepthCuts.Enabled\": true, \"CutterComp.Type\": \"CutterCompControl\", ...} (names as in get_operation_parameters; case/underscores ignored; enums by name).")]
+        [Command("set_operation_parameters", Description = "Set any operation parameters by path, then regenerate. Args: id, parameters {\"Linking.Depth\": -0.5, \"DepthCuts.Enabled\": true, \"CutterComp.Type\": \"CutterCompControl\", ...} (names as in get_operation_parameters; case/underscores ignored; enums by name). A locked operation is refused.")]
         public static object? SetOperationParameters(Args a)
         {
             var op = SearchManager.GetOperation(a.Int("id")) ?? throw new CommandException($"Operation {a.Int("id")} not found", "NotFound");
             if (!a.Has("parameters")) throw new CommandException("Missing 'parameters'", "ArgumentError");
+            OperationCommands.RequireUnlocked(op);
             var applied = ParameterPaths.Apply(op, a.Raw.GetProperty("parameters"));
-            if (!(op switch { CircleMillOperation c => c.Commit(), HelixBoreOperation h => h.Commit(), DrillBasedOperation d => d.Commit(false), _ => op.Commit() }))
+            NoStockPreview(op);
+            if (!CommitOp(op))
                 throw new CommandException("Mastercam rejected the changes", "CommitFailed");
             op.MarkDirty();
             bool regenerated = op.Regenerate();

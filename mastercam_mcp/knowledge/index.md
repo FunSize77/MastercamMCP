@@ -12,8 +12,9 @@ programmer: understand the part, plan, build, check, and say what must still be 
 | Look at the part | `get_part_info`, `get_extents`, `list_levels`, `list_geometry`, `screenshot` |
 | Files | `open_file`, `new_file`, `save_file` (never replaces a file unless `overwrite`), `export_file` |
 | Wireframe and levels | `create_geometry`, `delete_geometry`, `set_level` |
+| Solid models (the part, the stock blank) | `create_solid`, `fillet_solid`, `chamfer_solid`, `boolean_solids`, `list_solids` |
 | Planes, WCS, work offsets | `list_planes`, `create_plane`, `update_plane`, `set_planes` |
-| Machine, stock, setups | `list_machine_groups`, `create_machine_group`, `set_stock`, `set_output_folder`, `create_toolpath_group`, `set_active_group` |
+| Machine, stock, setups | `list_machine_groups`, `create_machine_group`, `set_stock`, `get_stock`, `set_output_folder`, `create_toolpath_group`, `set_active_group` |
 | Tools | `create_tool`, `list_tools`, `list_library_tools` |
 | Toolpaths | `create_facing`, `create_contour`, `create_pocket`, `create_drill`, `create_circle_mill`, `create_helix_bore`, `list_library_operations`, `import_operations` |
 | Edit operations | `list_operations`, `get_operation_parameters`, `set_operation_parameters`, `update_operation`, `move_operations`, `copy_operations`, `delete_operations`, `regenerate_operations` |
@@ -26,6 +27,7 @@ programmer: understand the part, plan, build, check, and say what must still be 
 - `workflow`: programming a part end to end, and the shop rules to follow.
 - `toolpaths`: which toolpath for which feature, and the defaults every `create_*` applies.
 - `chaining`: how curves are chained, cutter side, depth, levels.
+- `solids`: modeling a part or a stock blank: profiles, extrude / revolve, cuts and bosses, fillets, aiming at faces.
 - `linking`: clearance / retract / feed plane / top of stock / depth, absolute vs incremental.
 - `holes`: drill cycles, pecking, taps, spot drills, circle mill vs helix bore, bolt circles.
 - `planes`: WCS, tool and construction planes, work offsets, horizontal machines, one toolpath group per setup.

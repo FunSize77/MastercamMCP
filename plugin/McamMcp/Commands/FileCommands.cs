@@ -32,12 +32,26 @@ namespace McamMcp.Commands
             };
         }
 
-        [Command("new_file", Description = "Close the current file without saving and start a new empty part.")]
+        [Command("new_file", Description = "Close the current file without saving and start a new empty part. units: inch or metric (mm) switches the configuration first, so a CAD file opened next comes in in those units (a .mcam keeps its own).")]
         public static object? NewFile(Args a)
         {
+            bool? metric = null;
+            if (a.OptString("units") is { } u)
+                metric = u.Trim().ToLowerInvariant() switch
+                {
+                    "inch" or "in" or "english" => false,
+                    "metric" or "mm" => true,
+                    _ => throw new CommandException($"units must be inch or metric, not '{u}'", "ArgumentError"),
+                };
             if (!FileManager.New(false))
                 throw new CommandException("Mastercam could not create a new file", "NewFailed");
-            return new Result { ["current_file"] = Paths.CurrentFile() };
+            if (metric is { } m && m != Mastercam.IO.SettingsManager.Metric)
+            {
+                Mastercam.Support.Configuration.ChangeConfiguration(m, Mastercam.Support.Types.ConfigurationChangeType.AllSettings, true);
+                if (Mastercam.IO.SettingsManager.Metric != m)
+                    throw new CommandException($"Mastercam did not switch to {(m ? "metric" : "inch")}", "UnitsFailed");
+            }
+            return new Result { ["current_file"] = Paths.CurrentFile(), ["units"] = Mastercam.IO.SettingsManager.Metric ? "mm" : "inch" };
         }
 
         [Command("save_file", Description = "Save the current file. With 'path', Save As (.mcam); an existing file is only replaced with overwrite=true.")]

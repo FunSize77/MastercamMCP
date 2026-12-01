@@ -11,9 +11,11 @@
 
 ## Drilling
 
-For drill cycles `feed_plane` is the **R plane**. Mastercam adds the top of stock to an absolute R plane, so when you give
-`top_stock` with an absolute `feed_plane` the tool converts it to the same height as an increment above the stock (an R
-of .1 over a face at Z-.325 must post R-.225, not R-.55).
+For drill cycles `feed_plane` is the **R plane**. Drill cycles have **one** absolute/incremental setting for the retract
+and the R plane: Mastercam keeps them equal and silently drops a different value. The tool sets the retract's mode to
+the R plane's. A retract given in the other mode is converted through an absolute `top_stock` (retract .25 absolute over
+a Z-.5 top of stock becomes .75 incremental), and refused without one. For holes at several levels give the R plane
+and the retract incrementally (each hole then gets its own R above its own top).
 
 ## Typical values (inch)
 

@@ -28,6 +28,8 @@ def flag_post_errors(posted: Any) -> Any:
         note = "The post processor reported errors (often a tool plane the machine cannot reach). Do not run this program until they are explained."
         posted["post_errors"] = True
         posted["warning"] = f"{posted['warning']} {note}" if posted.get("warning") else note
+    if posted.get("unreachable_planes"):
+        posted["post_errors"] = True  # the add-in already put the reason in the warning
     return posted
 
 
@@ -93,6 +95,7 @@ def run_job(
     stock: Any = "all_solids",
     operations_library: str | None = None,
     operation_names: list[str] | None = None,
+    import_geometry: bool = True,
     post: bool = True,
     setup_sheet_html: bool = True,
     programmer: str | None = None,
@@ -144,7 +147,8 @@ def run_job(
 
         if operations_library:
             lib = check_path(operations_library, must_exist=True)
-            args = {"path": str(lib), "regenerate": False}
+            # The library's operations are chained to its geometry: without it they cannot regenerate.
+            args = {"path": str(lib), "regenerate": False, "import_geometry": import_geometry}
             if operation_names:
                 args["names"] = operation_names
             imported = step("import operations", "import_operations", args, timeout=LONG)
@@ -198,6 +202,16 @@ def run_job(
             artifacts["estimated_cycle_seconds"] = sheet["estimated_cycle_seconds"]
 
         artifacts["operations"] = bridge.call("list_operations")
+        problems = []
+        if artifacts.get("regenerate_errors"):
+            problems.append(f"{len(artifacts['regenerate_errors'])} operation(s) failed to regenerate")
+        if post and ops and posted.get("dirty_operations"):
+            problems.append(f"operations {posted['dirty_operations']} posted no motion")
+        if artifacts.get("post_errors"):
+            problems.append("the post was flagged (post_errors): do not run the NC until it is explained")
+        if problems:
+            # Every artifact was still written; the job is not usable as it is.
+            return {"success": False, "job": name, "error": "; ".join(problems), "artifacts": artifacts, "steps": steps}
         return {"success": True, "job": name, "artifacts": artifacts, "steps": steps}
     except BridgeError as exc:
         return {

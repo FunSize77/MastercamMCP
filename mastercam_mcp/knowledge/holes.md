@@ -9,6 +9,8 @@
 * `positions`: `[[x, y], [x, y, z], ...]` in the operation's plane,
 * `bolt_circle`: `{diameter, count, start_angle, center, z}` or a list of them, like a print callout.
 
+Drill points are copies of the picked arcs or points: deleting the circles later does not change the drill.
+
 ## Cycles (`create_drill cycle`)
 
 | cycle | use |
@@ -16,7 +18,7 @@
 | `drill` | spot drills, shallow holes (G81/G82 with `dwell`) |
 | `peck` | deep holes, full retract (G83); `peck` = peck depth |
 | `chip_break` | partial retract (G73) |
-| `tap` | rigid or floating tap (G84). The tap tool needs `threads` (TPI, or pitch in mm) in `create_tool`, otherwise it posts F0. |
+| `tap` | rigid or floating tap (G84; G74 with M4 for a `tap_lh` tool, whose operations get a negative, counterclockwise spindle speed). The tap tool needs `threads` (TPI, or pitch in mm) in `create_tool`, otherwise it posts F0. |
 | `bore1`, `bore2` | bore cycles (feed out, or rapid out with spindle stop); `shift` for fine bore |
 | `misc1`, `misc2` | post-specific cycles |
 

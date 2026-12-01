@@ -4,8 +4,9 @@
 2. `save_file` to a new .mcam (the post writes the .mcam name into the NC header).
 3. `post_process {output_dir}`. Read the result:
    * `dirty_operations`: those posted no motion. Fix and post again.
-   * `post_errors: true`: the post processor reported errors (often a tool plane the machine cannot reach). The NC
-     file exists but must not be run until the cause is known.
+   * `post_errors: true`: the post processor reported errors (often a tool plane the machine cannot reach), or
+     `unreachable_planes` lists tool planes that one rotary axis cannot all reach. The NC file exists but must not be
+     run until the cause is known. A job on a single plane is not checked (see `planes`).
 4. `check_nc_file {path, travel_limits, stock_top_z}`: F0, spindle off while cutting, H/D not matching the tool,
    rapids into the stock zone, moves outside the travel, cycle bottom above R, missing M30; per-tool Z range, feeds
    and speeds. Give it the machine's travel in program coordinates when you know them.

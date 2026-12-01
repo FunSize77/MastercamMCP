@@ -52,3 +52,10 @@ def test_faults_are_flagged():
     for text, prog in cases.items():
         r = check_nc(prog, travel_limits={"x": [-5, 5]}, stock_top_z=0)
         assert any(text in i["message"] for i in r["issues"]), (text, r["issues"])
+
+
+def test_rigid_tap_m29_runs_the_spindle():
+    # Rigid tapping: M29 S.. starts the synchronized spindle for the G84 that follows; there is no M3.
+    prog = "T3 M6\nG0 G90 G54 X1. Y1.\nG43 H3 Z1.\nG95\nM29 S500\nG98 G84 Z-.5 R.1 F.05\nG80\nG94\nM5\nM30\n"
+    r = check_nc(prog)
+    assert not any("spindle off" in i["message"] for i in r["issues"]), r["issues"]

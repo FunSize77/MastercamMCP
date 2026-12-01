@@ -9,12 +9,12 @@ import functools
 import json
 import os
 from pathlib import Path
-from typing import Annotated, Any, Callable
+from typing import Annotated, Any, Callable, Literal
 
 import anyio
 from pydantic import Field
 
-from . import __version__, knowledge_base, launcher, nc_check, workflows
+from . import __version__, knowledge_base, launcher, nc_check, tooldb, workflows
 from .bridge import BridgeError, PipeBridge, Transport, base_pipe_name, list_instance_pipes
 from .security import CAD_EXTENSIONS, PathPolicyError, check_path, nc_extensions
 
@@ -60,8 +60,9 @@ Rules
 * Mastercam pop-ups raised during a call are answered automatically and returned as mastercam_messages (or appended
   to the error). Read them: "Toolpath regeneration failed" means the operation exists but has no toolpath.
 * A post_process result with dirty_operations means those operations posted no motion: fix them and post again.
-* post_errors: true means the post processor reported errors (e.g. a plane the machine cannot reach). The NC file exists
-  but must not be run: find out why first.
+* post_errors: true means the post processor reported errors, or unreachable_planes lists tool planes that one rotary axis
+  cannot all reach. The NC file exists but must not be run: find out why first. A job on a single plane is not checked:
+  a Top plane on a horizontal posts a B position without any error.
 """
 
 
@@ -71,8 +72,9 @@ TOOL_GROUPS: dict[str, list[str]] = {
     "files": ["open_file", "new_file", "save_file", "export_file", "screenshot"],
     "part": ["get_part_info", "get_extents", "list_levels", "list_geometry"],
     "wireframe": ["create_geometry", "delete_geometry", "set_level"],
+    "solids": ["create_solid", "fillet_solid", "chamfer_solid", "boolean_solids", "list_solids"],
     "planes": ["list_planes", "create_plane", "update_plane", "set_planes"],
-    "setup": ["list_machine_groups", "create_machine_group", "set_output_folder", "set_stock", "create_toolpath_group", "set_active_group"],
+    "setup": ["list_machine_groups", "create_machine_group", "set_output_folder", "set_stock", "get_stock", "create_toolpath_group", "set_active_group"],
     "tools": ["create_tool", "list_tools", "list_library_tools"],
     "toolpaths": ["create_facing", "create_contour", "create_pocket", "create_drill", "create_circle_mill", "create_helix_bore",
                   "list_library_operations", "import_operations"],
@@ -135,7 +137,7 @@ ChainArg = Annotated[
 ]
 LinkingArg = Annotated[
     dict | None,
-    Field(description='Heights: {"clearance", "retract", "feed_plane", "top_stock"} are absolute Z unless the matching "*_incremental": true (also "depth_incremental"); "clearance_on", "retract_on", "rapid_retract". For drilling, feed_plane is the R plane.'),
+    Field(description='Heights: {"clearance", "retract", "feed_plane", "top_stock"} are absolute Z unless the matching "*_incremental": true (also "depth_incremental"); "clearance_on", "retract_on", "rapid_retract". For drilling, feed_plane is the R plane; retract and R plane share one absolute/incremental mode (the R plane mode wins; a retract in the other mode needs an absolute top_stock to convert).'),
 ]
 DepthCutsArg = Annotated[dict | None, Field(description='Multiple Z steps: {"max_rough_step", "finish_cuts", "finish_step"}')]
 BoltCircleArg = Annotated[
@@ -286,9 +288,12 @@ def create_server(bridge: Transport | None = None, tools: str | None = None) -> 
         return await call("open_file", {"path": str(p), "merge": merge}, timeout=600)
 
     @tool(destructive=True)
-    async def new_file() -> dict:
-        """Start a new empty part. Unsaved changes in the current file are discarded."""
-        return await call("new_file")
+    async def new_file(
+        units: Annotated[str | None, Field(description="inch or metric: switch the configuration first, so a CAD file opened next comes in in these units (a .mcam keeps its own). Omit to keep the current units.")] = None,
+    ) -> dict:
+        """Start a new empty part. Unsaved changes in the current file are discarded. To open a mm STEP as a metric part
+        in an inch session, call new_file(units="metric") first, then open_file."""
+        return await call("new_file", {"units": units} if units else {})
 
     @tool()
     async def save_file(
@@ -392,6 +397,84 @@ def create_server(bridge: Transport | None = None, tools: str | None = None) -> 
         """Create, name, activate or show/hide a level."""
         return await call("set_level", {"number": number, "name": name, "active": active, "visible": visible})
 
+    # ------------------------------------------------------------------ solids
+    @tool()
+    async def create_solid(
+        type: Annotated[Literal["extrude", "revolve"], Field(description="extrude a profile along its plane's Z, or revolve it about an axis")],
+        entity_ids: Annotated[list[int], Field(description="Curves of one closed profile (create_geometry ids). A revolve profile closes along its axis too.")],
+        plane: Annotated[str | None, Field(description="Plane the curves lie in: top (default), front, right, ... or a plane name")] = None,
+        operation: Annotated[Literal["new", "cut", "add"], Field(description="new body, cut from a body, or add a boss to it")] = "new",
+        body: Annotated[int | None, Field(description="Target body for cut/add (default: the only body)")] = None,
+        distance: Annotated[float | None, Field(description="Extrude: along the plane's +Z; negative goes the other way (from the top plane, -1 = 1 down)")] = None,
+        both_directions: Annotated[bool, Field(description="Extrude: the distance each way")] = False,
+        draft_angle: Annotated[float | None, Field(description="Extrude: degrees; negative narrows along the extrusion (a drafted pocket), positive flares out")] = None,
+        axis_id: Annotated[int | None, Field(description="Revolve: a line entity as the axis")] = None,
+        axis: Annotated[dict[str, list[float]] | None, Field(description='Revolve: {"from":[x,y,z],"to":[x,y,z]} in world; a line is drawn for it')] = None,
+        start_angle: Annotated[float | None, Field(description="Revolve: degrees (default 0)")] = None,
+        end_angle: Annotated[float | None, Field(description="Revolve: degrees (default 360)")] = None,
+        name: str | None = None,
+    ) -> dict:
+        """Model a solid in Mastercam: extrude or revolve a closed wireframe profile as a new body, a cut, or a boss.
+        Draw the profile with create_geometry first (a revolve profile in the plane that holds its axis, e.g. front for a
+        turned part about Z). Returns the bodies and every new face with its position; list_solids describes them all."""
+        if type == "extrude" and distance is None:
+            raise ToolError("ArgumentError: extrude needs distance")
+        if type == "revolve" and axis_id is None and axis is None:
+            raise ToolError("ArgumentError: revolve needs axis_id or axis")
+        return await call("create_solid", {"type": type, "entity_ids": entity_ids, "plane": plane, "operation": operation, "body": body,
+                                           "distance": distance, "both_directions": both_directions or None, "draft_angle": draft_angle,
+                                           "axis_id": axis_id, "axis": axis, "start_angle": start_angle, "end_angle": end_angle, "name": name})
+
+    @tool()
+    async def fillet_solid(
+        radius: Annotated[float, Field(gt=0)],
+        edges: Annotated[list[int] | None, Field(description="Edge tags (list_solids edges=true)")] = None,
+        faces: Annotated[list[int] | None, Field(description="Face tags: every edge of these faces (a pocket floor fillets the whole floor)")] = None,
+        propagate: Annotated[bool, Field(description="Follow tangent edges")] = True,
+        name: str | None = None,
+    ) -> dict:
+        """Constant-radius fillet on solid edges, picked by edge or face tag from list_solids."""
+        if not edges and not faces:
+            raise ToolError("ArgumentError: pass edges and/or faces")
+        return await call("fillet_solid", {"radius": radius, "edges": edges, "faces": faces, "propagate": propagate, "name": name})
+
+    @tool()
+    async def chamfer_solid(
+        distance: Annotated[float, Field(gt=0)],
+        distance2: Annotated[float | None, Field(gt=0, description="Unequal chamfer: the second distance")] = None,
+        edges: Annotated[list[int] | None, Field(description="Edge tags (list_solids edges=true)")] = None,
+        faces: Annotated[list[int] | None, Field(description="Face tags: every edge of these faces")] = None,
+        propagate: bool = True,
+        name: str | None = None,
+    ) -> dict:
+        """Chamfer solid edges, picked by edge or face tag from list_solids."""
+        if not edges and not faces:
+            raise ToolError("ArgumentError: pass edges and/or faces")
+        return await call("chamfer_solid", {"distance": distance, "distance2": distance2, "edges": edges, "faces": faces,
+                                            "propagate": propagate, "name": name})
+
+    @tool()
+    async def boolean_solids(
+        operation: Literal["add", "remove", "common"],
+        target: Annotated[int, Field(description="Body id")],
+        tools: Annotated[list[int], Field(description="Body ids; remove subtracts them from the target")],
+        name: str | None = None,
+    ) -> dict:
+        """Combine solid bodies (list_solids shows the ids)."""
+        return await call("boolean_solids", {"operation": operation, "target": target, "tools": tools, "name": name})
+
+    @tool(read_only=True)
+    async def list_solids(
+        body: Annotated[int | None, Field(description="Only this body")] = None,
+        type: Annotated[str | None, Field(description="Only faces of this type: plane, cylinder, cone, sphere, torus, ...")] = None,
+        normal: Annotated[list[float] | None, Field(description="Only plane faces facing this way, e.g. [0,0,1]")] = None,
+        boundaries: Annotated[bool, Field(description="Box (min/max) around each face's boundary")] = True,
+        edges: Annotated[bool, Field(description="Add every edge with its start/mid/end points")] = False,
+    ) -> dict:
+        """Solid bodies with their faces (tag, type, normal or axis/radius, boundary box, edge tags) and their box. Use the
+        tags to aim fillet_solid / chamfer_solid: a plane face's min/max z tells a pocket floor from the top face."""
+        return await call("list_solids", {"body": body, "type": type, "normal": normal, "boundaries": boundaries, "edges": edges})
+
     # ------------------------------------------------------------------ planes / WCS / work offsets
     @tool(read_only=True)
     async def list_planes() -> list:
@@ -408,7 +491,8 @@ def create_server(bridge: Transport | None = None, tools: str | None = None) -> 
         set: Annotated[list[str] | None, Field(description="Make it current: any of wcs, tool_plane, construction_plane")] = None,
     ) -> dict:
         """Create a work/tool plane, e.g. a fixture face with its own work offset. On a horizontal machine B0 is usually
-        base front, B90 right, B180 back, B270 left: check against the machine before posting."""
+        base front; the sign of B for the other faces depends on the machine (Mastercam's generic HMC: right B-90,
+        back B-180, left B90). Check against the machine before posting."""
         return await call("create_plane", {"name": name, "base": base, "origin": origin, "rotate": rotate, "work_offset": work_offset, "set": set})
 
     @tool(idempotent=True)
@@ -459,15 +543,29 @@ def create_server(bridge: Transport | None = None, tools: str | None = None) -> 
 
     @tool()
     async def set_stock(
-        mode: Annotated[str, Field(description="all_solids, all_entities, or box")] = "all_solids",
+        mode: Annotated[str, Field(description="all_solids, all_entities, box, or entity (one solid/mesh: the modeled blank)")] = "all_solids",
         min: Annotated[list[float] | None, Field(description="box mode: lower corner [x, y, z]")] = None,
         max: Annotated[list[float] | None, Field(description="box mode: upper corner [x, y, z]")] = None,
+        entity_id: Annotated[int | None, Field(description="entity mode: id of the stock solid or mesh")] = None,
+        display: Annotated[bool | None, Field(description="Show the stock in the graphics window")] = None,
         group_id: Annotated[int | None, Field(description="Machine group id (default: active)")] = None,
     ) -> dict:
-        """Define the mill stock of a machine group (bounding box of all solids / all entities, or an explicit box)."""
+        """Define the mill stock of a machine group, so the toolpaths can be simulated.
+
+        Best practice: model the blank as it arrives at this operation (e.g. the turned part without the milled
+        features) as its own solid on a 'PART STOCK' level, then use mode='entity' with its id. A bounding box of
+        the part (all_solids) is only right when the blank really is a box. Returns the resulting stock."""
         if mode == "box" and (min is None or max is None):
             raise ToolError("box mode needs both 'min' and 'max'")
-        return await call("set_stock", {"mode": mode, "min": min, "max": max, "group_id": group_id})
+        if mode in ("entity", "solid", "mesh") and entity_id is None:
+            raise ToolError("entity mode needs 'entity_id' (the stock solid or mesh)")
+        return await call("set_stock", {"mode": mode, "min": min, "max": max, "entity_id": entity_id,
+                                        "display": display, "group_id": group_id})
+
+    @tool(read_only=True)
+    async def get_stock(group_id: Annotated[int | None, Field(description="Machine group id (default: active)")] = None) -> dict:
+        """Read the mill stock of a machine group: shape, size, origin, plane and the stock solid/mesh, if any."""
+        return await call("get_stock", {"group_id": group_id})
 
     # ------------------------------------------------------------------ operations / tools
     @tool(read_only=True)
@@ -488,9 +586,15 @@ def create_server(bridge: Transport | None = None, tools: str | None = None) -> 
 
     @tool(read_only=True)
     async def list_library_tools(path: Annotated[str, Field(description="Absolute path to a tool library (.tooldb) or .mcam")]) -> list:
-        """List the tools in a tool library or another Mastercam file."""
-        p = str(await run_sync(lambda: check_path(path, must_exist=True)))
-        return await call("list_library_tools", {"path": p}, timeout=300)
+        """List the tools in a tool library or another Mastercam file. A .tooldb is read directly (Mastercam does not
+        need to be open); holder libraries such as BT40-in.tooldb hold no cutting tools."""
+        p = await run_sync(lambda: check_path(path, must_exist=True))
+        if p.suffix.lower() == ".tooldb":
+            try:
+                return await run_sync(lambda: tooldb.read_tools(p))
+            except ValueError as exc:
+                raise ToolError(f"LibraryReadFailed: {exc}") from exc
+        return await call("list_library_tools", {"path": str(p)}, timeout=300)
 
     @tool()
     async def import_operations(
@@ -629,6 +733,7 @@ def create_server(bridge: Transport | None = None, tools: str | None = None) -> 
         leave_stock_floor: float | None = None,
         lead: Annotated[dict | bool | None, Field(description='Lead in/out: {"line": length, "arc_radius": r} (default both 100% of the tool diameter), or false for none')] = None,
         depth_cuts: DepthCutsArg = None,
+        oscillate: Annotated[dict | None, Field(description='oscillate_2d only: {"distance": length of one up-and-down wave, "depth": how far the tool moves up and down} (Mastercam defaults 2 and .5). depth is still the deepest Z: the contour runs oscillate.depth above it')] = None,
         linking: LinkingArg = None,
         spindle_speed: Speed = None,
         feed_rate: Feed = None,
@@ -642,10 +747,10 @@ def create_server(bridge: Transport | None = None, tools: str | None = None) -> 
         parameters: ParamsArg = None,
     ) -> dict:
         """Create and regenerate a 2D contour toolpath in the active machine group. Closed chains run clockwise, so
-        comp_side left cuts outside and right cuts inside. Lead in/out arcs and lines are sized to the tool."""
+        comp_side left cuts outside and right cuts inside. Open chains run in the drawn direction of their curves (starting at the first one drawn), so left is left of that direction. Lead in/out arcs and lines are sized to the tool."""
         return await call("create_contour", op_args(
             tool_number=tool_number, depth=depth, chain=chain, subtype=subtype, comp_type=comp_type, comp_side=comp_side,
-            leave_stock=leave_stock, leave_stock_floor=leave_stock_floor, lead=lead, depth_cuts=depth_cuts, linking=linking,
+            leave_stock=leave_stock, leave_stock_floor=leave_stock_floor, lead=lead, depth_cuts=depth_cuts, oscillate=oscillate, linking=linking,
             spindle_speed=spindle_speed, feed_rate=feed_rate, plunge_rate=plunge_rate, retract_rate=retract_rate, length_offset=length_offset, diameter_offset=diameter_offset, coolant=coolant, plane=plane, name=name, parameters=parameters,
         ), timeout=LONG)
 
@@ -932,6 +1037,7 @@ def create_server(bridge: Transport | None = None, tools: str | None = None) -> 
         stock: Annotated[Any, Field(description="'all_solids', 'all_entities', {'min':[x,y,z],'max':[x,y,z]}, or null to leave as is")] = "all_solids",
         operations_library: Annotated[str | None, Field(description="Operation library to import toolpaths from")] = None,
         operation_names: Annotated[list[str] | None, Field(description="Subset of library operations to import")] = None,
+        import_geometry: Annotated[bool, Field(description="Import the library operations' geometry/chains with them (without it they cannot regenerate)")] = True,
         post: bool = True,
         setup_sheet: bool = True,
         programmer: str | None = None,
@@ -939,7 +1045,9 @@ def create_server(bridge: Transport | None = None, tools: str | None = None) -> 
         overwrite: Annotated[bool, Field(description="Replace an existing .mcam of the same name in output_dir")] = False,
     ) -> dict:
         """One-shot CAD-to-CAM: open part (optionally into a template), machine group, stock, import operations,
-        regenerate, save .mcam, post .nc and write the setup/run sheet. Returns every artifact path and a step log."""
+        regenerate, save .mcam, post .nc and write the setup/run sheet. Returns every artifact path and a step log.
+        success is false (with error) when an operation fails to regenerate, posts no motion or the post is flagged;
+        the files are still written so the problem can be inspected."""
         return await run_sync(
             lambda: workflows.run_job(
                 get_bridge(),
@@ -951,6 +1059,7 @@ def create_server(bridge: Transport | None = None, tools: str | None = None) -> 
                 stock=stock,
                 operations_library=operations_library,
                 operation_names=operation_names,
+                import_geometry=import_geometry,
                 post=post,
                 setup_sheet_html=setup_sheet,
                 programmer=programmer,

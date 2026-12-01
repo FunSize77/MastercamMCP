@@ -52,8 +52,12 @@ class FakeMastercam:
         self.machine_groups.append(g)
         return g
 
-    def cmd_set_stock(self, mode, min=None, max=None, group_id=None):
-        return {"group_id": 1, "mode": mode}
+    def cmd_set_stock(self, mode, min=None, max=None, group_id=None, entity_id=None, display=None):
+        self.stock = {"shape": "SolidOrMesh" if entity_id else "Rectangular", "entity_id": entity_id}
+        return {"group_id": 1, "mode": mode, "stock": self.stock}
+
+    def cmd_get_stock(self, group_id=None):
+        return {"group_id": 1, "stock": getattr(self, "stock", {"shape": "Rectangular"})}
 
     def cmd_import_operations(self, path, names=None, ids=None, regenerate=True, **_):
         tool = {"number": 1, "name": "1/2 FLAT ENDMILL", "type": "EndMillFlatTool", "diameter": 0.5, "length_offset": 1, "diameter_offset": 1}

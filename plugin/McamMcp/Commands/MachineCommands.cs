@@ -85,7 +85,7 @@ namespace McamMcp.Commands
             return new Result { ["group_id"] = g.ID, ["output_folder"] = folder };
         }
 
-        [Command("set_stock", Description = "Define mill stock. Args: mode (all_solids|all_entities|box), min/max ([x,y,z]) for box, group_id (default active).")]
+        [Command("set_stock", Description = "Define mill stock. Args: mode (all_solids|all_entities|box|entity), min/max ([x,y,z]) for box, entity_id (a solid/mesh, e.g. a modeled blank) for entity, display (bool), group_id (default active).")]
         public static object? SetStock(Args a)
         {
             var g = ResolveMachineGroup(a);
@@ -95,10 +95,57 @@ namespace McamMcp.Commands
                 "all_solids" or "solids" => MillStock.SetToAllSolids(g.ID),
                 "all_entities" or "all" => MillStock.SetToAllEntities(g.ID),
                 "box" or "points" or "two_points" => SetBox(a, g.ID),
-                _ => throw new CommandException($"Unknown stock mode '{mode}' (all_solids, all_entities, box)", "ArgumentError"),
+                "entity" or "solid" or "mesh" => SetEntity(a, g.ID),
+                _ => throw new CommandException($"Unknown stock mode '{mode}' (all_solids, all_entities, box, entity)", "ArgumentError"),
             };
             if (!ok) throw new CommandException($"Mastercam rejected the stock definition (mode {mode})", "StockFailed");
-            return new Result { ["group_id"] = g.ID, ["mode"] = mode };
+            if (a.Has("display"))
+            {
+                var d = MillStock.GetStockData(g.ID);
+                d.DisplayStock = a.Bool("display");
+                if (!MillStock.SetStockData(d, g.ID)) throw new CommandException("Mastercam rejected the stock display setting", "StockFailed");
+            }
+            return new Result { ["group_id"] = g.ID, ["mode"] = mode, ["stock"] = DescribeStock(g.ID) };
+        }
+
+        [Command("get_stock", Description = "Read a machine group's mill stock: shape, size, origin, plane, the stock solid/mesh id. Args: group_id (default active).")]
+        public static object? GetStock(Args a)
+        {
+            var g = ResolveMachineGroup(a);
+            return new Result { ["group_id"] = g.ID, ["stock"] = DescribeStock(g.ID) };
+        }
+
+        internal static Result DescribeStock(int groupId)
+        {
+            var d = MillStock.GetStockData(groupId);
+            var r = new Result
+            {
+                ["shape"] = d.StockShape.ToString(),
+                ["size"] = new[] { d.StockSize.x, d.StockSize.y, d.StockSize.z },
+                ["origin"] = new[] { d.StockOrigin.x, d.StockOrigin.y, d.StockOrigin.z },
+                ["origin_location"] = d.StockOriginLocation.ToString(),
+                ["plane"] = d.StockPlaneName,
+                ["displayed"] = d.DisplayStock,
+            };
+            if (d.SolidOrMeshEntID > 0)
+            {
+                r["entity_id"] = d.SolidOrMeshEntID;
+                var e = (SearchManager.GetGeometry() ?? Array.Empty<Mastercam.Database.Geometry>()).FirstOrDefault(x => x.GetEntityID() == d.SolidOrMeshEntID);
+                r["entity_exists"] = e is not null;
+                if (e is not null) r["entity_level"] = e.Level;
+            }
+            if (d.CylinderDiameter > 0) { r["cylinder_diameter"] = d.CylinderDiameter; r["cylinder_height"] = d.CylinderHeight; r["cylinder_axis"] = d.CylinderAxis.ToString(); }
+            return r;
+        }
+
+        private static bool SetEntity(Args a, int groupId)
+        {
+            int id = a.Int("entity_id");
+            var e = (SearchManager.GetGeometry() ?? Array.Empty<Mastercam.Database.Geometry>()).FirstOrDefault(x => x.GetEntityID() == id)
+                ?? throw new CommandException($"No entity {id}", "NotFound");
+            if (e is not Mastercam.Database.SolidGeometry && !e.GetType().Name.Contains("Mesh"))
+                throw new CommandException($"Entity {id} is a {e.GetType().Name}; stock must be a solid or mesh", "ArgumentError");
+            return MillStock.SetToEntity(e, groupId);
         }
 
         private static bool SetBox(Args a, int groupId)
@@ -107,7 +154,21 @@ namespace McamMcp.Commands
             var hi = a.Point("max");
             for (int i = 0; i < 3; i++)
                 if (hi[i] <= lo[i]) throw new CommandException("'max' must be greater than 'min' on every axis", "ArgumentError");
-            return MillStock.SetToTwoPoints(new Point3D(lo[0], lo[1], lo[2]), new Point3D(hi[0], hi[1], hi[2]), groupId);
+            // SetToTwoPoints reads the corners in the active construction plane (e.g. Front on an HMC job turns the box
+            // on its side), so take them in world Top coordinates and put the user's Cplane back afterwards.
+            var cplane = Mastercam.IO.ViewManager.CPlane;
+            try
+            {
+                Mastercam.IO.ViewManager.CPlane = SearchManager.GetSystemView(Mastercam.IO.Types.SystemPlaneType.Top);
+                if (!MillStock.SetToTwoPoints(new Point3D(lo[0], lo[1], lo[2]), new Point3D(hi[0], hi[1], hi[2]), groupId)) return false;
+            }
+            finally { Mastercam.IO.ViewManager.CPlane = cplane; }
+            // It sets the size but can leave a stale origin from the previous stock (verified live), so set the origin:
+            // the top center of the box.
+            var d = MillStock.GetStockData(groupId);
+            d.StockOriginLocation = (dynamic)Enum.Parse(d.StockOriginLocation.GetType(), "Top_Center");
+            d.StockOrigin = new Point3D((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, hi[2]);
+            return MillStock.SetStockData(d, groupId);
         }
 
         internal static Group ResolveMachineGroup(Args a)

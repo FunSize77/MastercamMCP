@@ -20,6 +20,10 @@
 * **Contour lead in/out** lines and arcs are 100% of the tool diameter (Mastercam's own come up as a fixed .5, which
   swings a small tool far off the part). `lead: {line, arc_radius}` changes them, `lead: false` turns them off; inside
   a tight pocket wall make them smaller than the gap.
+* **Oscillate contours** (`subtype: oscillate_2d`) move the tool up and down along the wall to spread flute wear.
+  `oscillate: {distance, depth}` sets one wave's length and its height (Mastercam's defaults are 2 and .5). `depth`
+  stays the deepest Z: the contour runs `oscillate.depth` above it (Mastercam itself would cut that far *below* the
+  depth). Mastercam warns when the flute length is shorter than the oscillation distance.
 * **Heights are absolute** when you give them (see `linking`).
 * **H and D numbers** come from the tool unless `length_offset` / `diameter_offset` are given.
 * **Feeds and speeds** come from the tool unless given (`spindle_speed`, `feed_rate`, `plunge_rate`, `retract_rate`).
@@ -29,6 +33,12 @@
 
 `depth_cuts: {max_rough_step, finish_cuts, finish_step}` turns on multiple Z steps. Without it the operation cuts at
 full depth in one pass: fine for a finish contour, wrong for a deep rough.
+
+## Pocket corners
+
+Mastercam's 2D pocket rounds every tool-center corner by `TrochoidalCuts.SmoothingRadius` (default .1 / 2.5 mm), on
+the finish pass too. When a pocket's corner radius minus the tool radius is smaller than that, material is left in the
+corners: set it lower with `set_operation_parameters {"TrochoidalCuts.SmoothingRadius": 0.01}`.
 
 ## Checking the result
 

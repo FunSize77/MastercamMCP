@@ -23,6 +23,13 @@ On a horizontal machining center the spindle points along world Y. The face towa
 machine. Confirm with the machine definition and the user before posting. A post error on a plane usually means the
 machine cannot reach that orientation (see `posting`).
 
+Measured on Mastercam's generic "MILL 4 - AXIS HMC" (inch and MM): front B0, right **B-90**, back **B-180**, left
+**B90**, each face posted in its own coordinates and work offset. The same post outputs a Top tool plane (normal along
+the B axis, so unreachable) as **B-90 with no post error**. `post_process` flags it (`post_errors`,
+`unreachable_planes`) when it is posted together with other planes that only one rotary axis cannot all reach. A job on
+a single plane cannot be checked that way: before posting, check that every tool plane's Z axis (`list_planes`) is
+perpendicular to the rotary axis.
+
 ## Things that bite
 
 * Geometry for a side face must be drawn in that face's plane (`create_geometry plane: "FIXTURE B90"`) or it will not

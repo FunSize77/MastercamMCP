@@ -42,12 +42,20 @@ namespace McamMcp
         }
 
         /// <summary>Starts the pipe servers. Must be called on Mastercam's UI thread.</summary>
+        private static bool _unobservedHooked;
+
         public static void Start()
         {
             lock (Gate)
             {
                 if (_process is { IsRunning: true }) return;
                 InstallAssemblyResolver();
+                if (!_unobservedHooked)
+                {
+                    // Log only (Mastercam's crash reporter still sees them): names the Task's source next time.
+                    System.Threading.Tasks.TaskScheduler.UnobservedTaskException += (_, e) => Log.Error("Unobserved Task exception", e.Exception);
+                    _unobservedHooked = true;
+                }
                 UiThread.Initialize();
                 _process = new PipeServer(ProcessPipeName, CommandRouter.Dispatch);
                 _shared = new PipeServer(PipeName, CommandRouter.Dispatch, exclusive: true);

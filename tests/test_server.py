@@ -301,3 +301,114 @@ def test_file_tools_only_touch_their_own_file_types(fake, tmp_path, monkeypatch)
     assert "O1000" in str(structured(run(_call, server, "read_nc_file", {"path": str(nc)})))
     monkeypatch.setenv("MCAM_MCP_NC_EXTENSIONS", "json")
     assert not is_error(run(_call, server, "read_nc_file", {"path": str(secret)}))
+
+
+def test_post_errors_job_is_not_a_success(fake, tmp_path, monkeypatch):
+    monkeypatch.delenv("MCAM_MCP_ALLOWED_DIRS", raising=False)
+    post = fake.cmd_post_operations
+    fake.cmd_post_operations = lambda **kw: {**post(**kw), "unreachable_planes": [{"plane": "Top"}], "warning": "unreachable"}
+    part, lib = tmp_path / "p.step", tmp_path / "ops.mcam-operations"
+    part.write_bytes(b"x")
+    lib.write_bytes(b"x")
+    job = workflows.run_job(fake, part_path=str(part), output_dir=str(tmp_path / "o"), operations_library=str(lib))
+    assert job["success"] is False and "post_errors" in job["error"] and job["artifacts"]["post_errors"] is True
+    assert job["artifacts"]["mcam"] and job["artifacts"]["nc_files"]  # still written, for inspection
+
+
+def test_run_job_imports_geometry_and_fails_on_regen_errors(fake, tmp_path, monkeypatch):
+    monkeypatch.delenv("MCAM_MCP_ALLOWED_DIRS", raising=False)
+    part, lib = tmp_path / "p.step", tmp_path / "ops.mcam-operations"
+    part.write_bytes(b"x")
+    lib.write_bytes(b"x")
+    ok = workflows.run_job(fake, part_path=str(part), output_dir=str(tmp_path / "a"), operations_library=str(lib))
+    imports = [args for name, args in fake.calls if name == "import_operations"]
+    assert ok["success"] and imports[-1]["import_geometry"] is True
+
+    regen = fake.cmd_regenerate_operations
+    fake.cmd_regenerate_operations = lambda **kw: {**regen(**kw), "errors": [{"id": 1, "name": "Face"}]}
+    bad = workflows.run_job(fake, part_path=str(part), output_dir=str(tmp_path / "b"), operations_library=str(lib), import_geometry=False)
+    imports = [args for name, args in fake.calls if name == "import_operations"]
+    assert imports[-1]["import_geometry"] is False
+    assert bad["success"] is False and "failed to regenerate" in bad["error"] and bad["artifacts"]["regenerate_errors"]
+
+
+def test_tooldb_reads_tools_and_holder_libraries(tmp_path):
+    import sqlite3
+    from mastercam_mcp import tooldb
+
+    db = tmp_path / "lib.tooldb"
+    con = sqlite3.connect(db)
+    con.executescript("""
+        create table TlTool (ID blob, ToolNumber int);
+        create table TlToolMill (ID blob, MCToolType int, OverallDiameter real, OverallLength real, ShoulderLength real,
+            CuttingDepth real, FluteCount int, LengthOffsetNum int, DiameterOffsetNum int, TlOpParamsID blob);
+        create table TlAssemblyItem (ID blob, Name text, Description text, IsMetric int);
+        create table TlToolEndmill (ID blob, CornerRadius real, TaperAngle real);
+        create table TlToolDrill (ID blob, TipAngle real, CornerRadius real);
+        create table TlOpParams (ID blob, SpindleSpeed real, FeedRate real, PlungeRate real, RetractRate real);
+    """)
+    con.execute("insert into TlTool values (x'01', 5)")
+    con.execute("insert into TlToolMill values (x'01', 12, .5, 2, 1.5, .5, 4, 5, 5, x'aa')")
+    con.execute("insert into TlAssemblyItem values (x'01', '1/2 CHAMFER MILL', '', 0)")
+    con.execute("insert into TlToolEndmill values (x'01', 0, 45)")
+    con.execute("insert into TlOpParams values (x'aa', 8000, 40, 15, 40)")
+    con.execute("insert into TlTool values (x'02', 7)")
+    con.execute("insert into TlToolMill values (x'02', 3, .201, 3, 2, 1.5, 2, 7, 7, null)")
+    con.execute("insert into TlAssemblyItem values (x'02', '#7 DRILL', '', 0)")
+    con.execute("insert into TlToolDrill values (x'02', 118, 0)")
+    con.commit()
+    con.close()
+
+    tools = tooldb.read_tools(db)
+    assert [t["number"] for t in tools] == [5, 7]
+    chamfer, drill = tools
+    assert chamfer["type"] == "chamfer_mill" and chamfer["tip_angle"] == 90 and chamfer["rpm"] == 8000
+    assert drill["type"] == "drill" and drill["is_drill"] and drill["tip_angle"] == 118 and drill["rpm"] is None
+
+    empty = tmp_path / "holders.tooldb"
+    con = sqlite3.connect(empty)
+    con.executescript("create table TlTool (ID blob, ToolNumber int);"
+                      "create table TlToolMill (ID blob, MCToolType int, OverallDiameter real, OverallLength real, ShoulderLength real,"
+                      " CuttingDepth real, FluteCount int, LengthOffsetNum int, DiameterOffsetNum int, TlOpParamsID blob);"
+                      "create table TlAssemblyItem (ID blob, Name text, Description text, IsMetric int);"
+                      "create table TlToolEndmill (ID blob, CornerRadius real, TaperAngle real);"
+                      "create table TlToolDrill (ID blob, TipAngle real, CornerRadius real);"
+                      "create table TlOpParams (ID blob, SpindleSpeed real, FeedRate real, PlungeRate real, RetractRate real);")
+    con.close()
+    assert tooldb.read_tools(empty) == []
+
+    bad = tmp_path / "bad.tooldb"
+    bad.write_bytes(b"not a database")
+    try:
+        tooldb.read_tools(bad)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("a corrupt library must raise")
+
+
+def test_solid_tools_forward_args(fake):
+    echo = lambda name: (lambda **kw: {"command": name, "args": kw})
+    for name in ("create_solid", "fillet_solid", "chamfer_solid", "boolean_solids", "list_solids"):
+        setattr(fake, "cmd_" + name, echo(name))
+    server = create_server(fake)
+
+    async def go():
+        e = structured(await _call(server, "create_solid", {"type": "extrude", "entity_ids": [1, 2, 3, 4], "operation": "cut",
+                                                             "distance": -0.5, "draft_angle": -10}))
+        assert e["args"] == {"type": "extrude", "entity_ids": [1, 2, 3, 4], "operation": "cut", "distance": -0.5, "draft_angle": -10}
+        r = structured(await _call(server, "create_solid", {"type": "revolve", "entity_ids": [5, 6, 7], "plane": "front",
+                                                             "axis": {"from": [0, 0, -1], "to": [0, 0, 1]}}))
+        assert r["args"]["axis"] == {"from": [0, 0, -1], "to": [0, 0, 1]} and r["args"]["plane"] == "front" and r["args"]["operation"] == "new"
+        for bad in ({"type": "extrude", "entity_ids": [1]}, {"type": "revolve", "entity_ids": [1]}):
+            res = await _call(server, "create_solid", bad)
+            assert isinstance(res, Exception) or is_error(res)
+        f = structured(await _call(server, "fillet_solid", {"radius": 0.125, "faces": [386]}))
+        assert f["args"] == {"radius": 0.125, "faces": [386], "propagate": True}
+        res = await _call(server, "fillet_solid", {"radius": 0.125})
+        assert isinstance(res, Exception) or is_error(res)
+        assert structured(await _call(server, "list_solids", {"normal": [0, 0, 1]}))["args"] == {"normal": [0, 0, 1], "boundaries": True, "edges": False}
+        b = structured(await _call(server, "boolean_solids", {"operation": "remove", "target": 14, "tools": [20]}))
+        assert b["args"] == {"operation": "remove", "target": 14, "tools": [20]}
+
+    run(go)

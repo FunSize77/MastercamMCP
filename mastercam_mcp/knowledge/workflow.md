@@ -7,7 +7,9 @@
 3. Ask about anything that changes the program and is not in the model: material, machine, how it is held, which face is
    up, quantity, tolerances, thread callouts.
 4. Make sure there is a machine group for the right machine (`list_machine_groups` / `create_machine_group` with the
-   machine definition) and stock (`set_stock`).
+   machine definition) and stock. Model the blank as it arrives at this operation (bar, saw cut, or the turned part
+   without its milled features) as a solid on its own 'PART STOCK' level and assign it with `set_stock` mode `entity`,
+   so the toolpaths can be simulated; use a box only when the blank really is a box. Check it with `get_stock`.
 5. Planes: decide the work origin. `create_plane` for each fixture face with its work offset; `set_planes`.
    One toolpath group per setup (`create_toolpath_group`).
 6. Plan the operations and tools and show the plan: face, rough, finish, spot, drill, tap, chamfer... Then
@@ -22,7 +24,8 @@
 ## Rules that always apply
 
 * Never overwrite the user's files. Save to a new name unless told otherwise.
-* Units follow the open file (`get_state.units`). Feeds are per minute in those units.
+* Units follow the open file (`get_state.units`). Feeds are per minute in those units. A CAD file comes in in the
+  session units: for a mm STEP in an inch session call `new_file(units="metric")` first, then `open_file`.
 * Toolpaths from automation are not proven. Say so every time.
 * Read every `warning`, `mastercam_messages` and `post_errors` you get back. "Toolpath regeneration failed" means the
   operation exists but has no toolpath.

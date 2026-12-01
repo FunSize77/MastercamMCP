@@ -12,3 +12,16 @@ plugin/**/obj/
 
 # Customer job files (models, drawings, NC) stay local
 /Part/
+/parts/*
+# ...except the example test parts and test machines (no customer data)
+!/parts/Test Parts/
+!/parts/Test Machines/
+# Mastercam job files and bulky scratch output of the live tests stay local
+/parts/Test Parts/**/*.mcam
+/parts/Test Parts/**/*.npy
+/parts/Test Parts/**/results/frames/
+/parts/Test Parts/**/results/export/
+/parts/Test Parts/**/results/bad_nc/
+/parts/Test Parts/**/results/nc_top/
+/parts/Test Parts/**/*.nci
+/parts/Test Parts/**/results/*.stl
