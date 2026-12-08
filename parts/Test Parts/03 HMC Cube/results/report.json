@@ -1,0 +1,586 @@
+{
+  "summary": {
+    "title": "03 HMC Cube",
+    "pass": 46,
+    "FAIL": 0,
+    "known": 2,
+    "seconds": 15.8
+  },
+  "objectives": [
+    "create_plane for each face of a 3 in cube on a horizontal machine: origin at the face center (Z0 on the face), work offset G54 front, G55 right, G56 back, G57 left; update_plane renumbers an offset and list_planes reads it back.",
+    "One toolpath group per face (create_toolpath_group), operations created with plane = that face, geometry (lines and corner arcs) drawn in that face's plane and chained there.",
+    "Measure the B mapping on Mastercam's generic HMC (front B0, right B-90, back B-180, left B90) against the server's documentation.",
+    "Catch an unreachable tool plane (the top face, its normal along the B axis) independently of the post processor.",
+    "Each face posts in its own coordinates and work offset (pocket depth, hole positions and bore depth in face coordinates).",
+    "move_operations moves an operation created in the wrong group into the right one.",
+    "A tool plane the B axis cannot reach (the top face) posted with the side faces is reported by post_process (post_errors, unreachable_planes) instead of posting silently.",
+    "Machine envelope with four work offsets on the HMC, and the front face simulated in the Z-map."
+  ],
+  "checks": [
+    {
+      "check": "machine HMC-4X-B-IN available (definition + simulation machine)",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "check": "machine group uses MILL 4 - AXIS HMC.mcam-mmd",
+      "status": "pass",
+      "detail": [
+        "<shared 2027>\\CNC_MACHINES\\MILL 4 - AXIS HMC.mcam-mmd"
+      ]
+    },
+    {
+      "check": "stock: the 3 in cube blank",
+      "status": "pass",
+      "detail": {
+        "group_id": 1,
+        "mode": "box",
+        "stock": {
+          "shape": "Rectangle",
+          "size": [
+            3,
+            3,
+            3
+          ],
+          "origin": [
+            0,
+            0,
+            3
+          ],
+          "origin_location": "Top_Center",
+          "plane": "Top",
+          "displayed": true
+        }
+      }
+    },
+    {
+      "check": "plane FRONT FACE: work offset G54 and origin on the face",
+      "status": "pass",
+      "detail": {
+        "origin": [
+          0,
+          -1.5,
+          1.5
+        ],
+        "work_offset": 0,
+        "z_axis": [
+          0,
+          -1,
+          0
+        ]
+      }
+    },
+    {
+      "check": "plane RIGHT FACE: work offset G55 and origin on the face",
+      "status": "pass",
+      "detail": {
+        "origin": [
+          1.5,
+          0,
+          1.5
+        ],
+        "work_offset": 1,
+        "z_axis": [
+          1,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "check": "plane BACK FACE: work offset G56 and origin on the face",
+      "status": "pass",
+      "detail": {
+        "origin": [
+          0,
+          1.5,
+          1.5
+        ],
+        "work_offset": 2,
+        "z_axis": [
+          0,
+          1,
+          0
+        ]
+      }
+    },
+    {
+      "check": "plane LEFT FACE: work offset G57 and origin on the face",
+      "status": "pass",
+      "detail": {
+        "origin": [
+          -1.5,
+          0,
+          1.5
+        ],
+        "work_offset": 3,
+        "z_axis": [
+          -1,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "check": "independent reachability: FRONT FACE normal [0, -1, 0] is level (B can index to it)",
+      "status": "pass",
+      "detail": [
+        0,
+        -1,
+        0
+      ]
+    },
+    {
+      "check": "independent reachability: RIGHT FACE normal [1, 0, 0] is level (B can index to it)",
+      "status": "pass",
+      "detail": [
+        1,
+        0,
+        0
+      ]
+    },
+    {
+      "check": "independent reachability: BACK FACE normal [0, 1, 0] is level (B can index to it)",
+      "status": "pass",
+      "detail": [
+        0,
+        1,
+        0
+      ]
+    },
+    {
+      "check": "independent reachability: LEFT FACE normal [-1, 0, 0] is level (B can index to it)",
+      "status": "pass",
+      "detail": [
+        -1,
+        0,
+        0
+      ]
+    },
+    {
+      "check": "independent reachability: TOP FACE normal [0, 0, 1] is along the B axis (unreachable)",
+      "status": "pass",
+      "detail": [
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "check": "update_plane renumbered BACK FACE from G61 to G56",
+      "status": "pass",
+      "detail": {
+        "id": 54,
+        "name": "BACK FACE",
+        "origin": [
+          0,
+          1.5,
+          1.5
+        ],
+        "x_axis": [
+          -1,
+          0,
+          0
+        ],
+        "y_axis": [
+          0,
+          0,
+          1
+        ],
+        "z_axis": [
+          0,
+          1,
+          0
+        ],
+        "work_offset": 2,
+        "current": []
+      }
+    },
+    {
+      "check": "lines drawn in the FRONT plane lie on the front face (world Y = -1.5)",
+      "status": "pass",
+      "detail": [
+        -1.5
+      ]
+    },
+    {
+      "check": "corner arcs drawn in the FRONT plane are centered on the front face (world Y = -1.5, X +-.625, Z 1.5 +-.25)",
+      "status": "pass",
+      "detail": [
+        [
+          -0.625,
+          -1.5,
+          1.25
+        ],
+        [
+          -0.625,
+          -1.5,
+          1.75
+        ],
+        [
+          0.625,
+          -1.5,
+          1.25
+        ],
+        [
+          0.625,
+          -1.5,
+          1.75
+        ]
+      ]
+    },
+    {
+      "check": "corner arcs drawn in the LEFT plane are centered on the left face (world X = -1.5)",
+      "status": "pass",
+      "detail": [
+        -1.5
+      ]
+    },
+    {
+      "check": "FRONT POCKET: regenerated",
+      "status": "pass",
+      "detail": {}
+    },
+    {
+      "check": "BACK BORE 1.0: regenerated",
+      "status": "pass",
+      "detail": {}
+    },
+    {
+      "check": "RIGHT SPOT: regenerated",
+      "status": "pass",
+      "detail": {}
+    },
+    {
+      "check": "RIGHT DRILL .25: regenerated",
+      "status": "pass",
+      "detail": {}
+    },
+    {
+      "check": "LEFT POCKET: regenerated",
+      "status": "pass",
+      "detail": {}
+    },
+    {
+      "check": "FRONT POCKET: corner smoothing .1 -> .01 by parameter path, regenerated clean",
+      "status": "pass",
+      "detail": {
+        "dirty": false,
+        "warning": null
+      }
+    },
+    {
+      "check": "LEFT POCKET: corner smoothing .1 -> .01 by parameter path, regenerated clean",
+      "status": "pass",
+      "detail": {
+        "dirty": false,
+        "warning": null
+      }
+    },
+    {
+      "check": "move_operations: the bore is now in the BACK group",
+      "status": "pass",
+      "detail": {
+        "moved": {
+          "new_ids": {
+            "2": 6
+          },
+          "order": [
+            {
+              "id": 1,
+              "name": "FRONT POCKET",
+              "group_id": 2
+            },
+            {
+              "id": 3,
+              "name": "RIGHT SPOT",
+              "group_id": 3
+            },
+            {
+              "id": 4,
+              "name": "RIGHT DRILL .25",
+              "group_id": 3
+            },
+            {
+              "id": 6,
+              "name": "BACK BORE 1.0",
+              "group_id": 4
+            },
+            {
+              "id": 5,
+              "name": "LEFT POCKET",
+              "group_id": 5
+            }
+          ]
+        },
+        "back_group": [
+          "BACK BORE 1.0"
+        ]
+      }
+    },
+    {
+      "check": "TOP HOLE (UNREACHABLE): regenerated",
+      "status": "pass",
+      "detail": {}
+    },
+    {
+      "check": "one toolpath group per face, in B order",
+      "status": "pass",
+      "detail": [
+        [
+          "FRONT POCKET",
+          2
+        ],
+        [
+          "RIGHT SPOT",
+          3
+        ],
+        [
+          "RIGHT DRILL .25",
+          3
+        ],
+        [
+          "BACK BORE 1.0",
+          4
+        ],
+        [
+          "LEFT POCKET",
+          5
+        ],
+        [
+          "TOP HOLE (UNREACHABLE)",
+          6
+        ]
+      ]
+    },
+    {
+      "check": "side faces + top face in one post: post_errors with unreachable_planes",
+      "status": "pass",
+      "detail": {
+        "post_errors": true,
+        "unreachable_planes": [
+          "FRONT FACE",
+          "RIGHT FACE",
+          "BACK FACE",
+          "LEFT FACE",
+          "TOP FACE"
+        ],
+        "warning": "The program uses one rotary axis, but no single axis can turn the tool to every one of these tool planes (their normals make different angles with every machine axis). At least one plane is unreachable; the post output a rotary position for it anyway. Do not run this program until each plane is checked against the machine."
+      }
+    },
+    {
+      "check": "top face posted alone: post_process reports post errors",
+      "status": "known",
+      "detail": {
+        "post_errors": null,
+        "posted_anyway": [
+          "G0 G90 G54 X0. Y0. B-90. S1800 M3"
+        ]
+      },
+      "known": "a single-plane job is not checked: the generic HMC post outputs a B position for the Top plane without an error, and the add-in cannot read the machine's rotary axis"
+    },
+    {
+      "check": "post: no dirty operations, no post errors",
+      "status": "pass",
+      "detail": {
+        "mastercam_messages": [
+          {
+            "title": "Partial NCI output file",
+            "text": "Not all operations for <home>\\Documents\\My Mastercam 2027\\Mastercam\\MILL\\NCI\\03 HMC Cube.nci have been selected for posting.  Post all?",
+            "buttons": [
+              "Yes",
+              "No",
+              "Cancel"
+            ],
+            "action": "clicked No"
+          }
+        ]
+      }
+    },
+    {
+      "check": "check_nc_file: no errors (with this machine's travel)",
+      "status": "pass",
+      "detail": []
+    },
+    {
+      "check": "program ends (M30/M2)",
+      "status": "pass",
+      "detail": [
+        1,
+        3,
+        5,
+        6,
+        8,
+        9,
+        30
+      ]
+    },
+    {
+      "check": "every tool change has G43 with its own H",
+      "status": "pass",
+      "detail": {
+        "1": [
+          1
+        ],
+        "2": [
+          2
+        ],
+        "3": [
+          3
+        ],
+        "4": [
+          4
+        ]
+      }
+    },
+    {
+      "check": "no cutting feed is F0",
+      "status": "pass",
+      "detail": {
+        "1": 8.0,
+        "2": 10.0,
+        "3": 10.0,
+        "4": 40.0
+      }
+    },
+    {
+      "check": "machine envelope on HMC-4X-B-IN: travel, rotary, spindle, feed, magazine",
+      "status": "pass",
+      "detail": []
+    },
+    {
+      "check": "Z-map: no gouges",
+      "status": "pass",
+      "detail": {
+        "gouge_cells": 0,
+        "worst_gouge": null
+      }
+    },
+    {
+      "check": "Z-map: no material left",
+      "status": "pass",
+      "detail": {
+        "left_cells": 0,
+        "worst_left": null
+      }
+    },
+    {
+      "check": "Z-map: no rapid moves through stock",
+      "status": "pass",
+      "detail": []
+    },
+    {
+      "check": "HTML setup sheet written",
+      "status": "pass",
+      "detail": {
+        "path": "<repo>\\parts\\Test Parts\\03 HMC Cube\\results\\setup_sheet.html",
+        "operations": 6,
+        "tools": 5,
+        "estimated_cycle_seconds": 283.16
+      }
+    },
+    {
+      "check": "Mastercam's native setup sheet (run_native_setup_sheet)",
+      "status": "known",
+      "detail": "Error executing tool run_native_setup_sheet: SetupSheetFailed: Mastercam's setup sheet generator failed. Use the generate_setup_sheet tool (HTML) instead. | Mastercam said: [Setup Sheet] Warning - size of rpxFiles array must equal number of selected machines. (clicked OK)",
+      "known": "run_native_setup_sheet passes no .rpx template, and Mastercam needs one per machine group. With a template (tested through execute_csharp) the setup sheet runs, but its PDF writer then stops on a modal 'file not found' for every bitmap the screenshot tool wrote and deleted earlier in the session. The add-in needs a fix for both."
+    },
+    {
+      "check": "FRONT FACE: posts G54 at B0",
+      "status": "pass",
+      "detail": {
+        "offset_moves": 203,
+        "B": [
+          0.0
+        ]
+      }
+    },
+    {
+      "check": "RIGHT FACE: posts G55 at B-90",
+      "status": "pass",
+      "detail": {
+        "offset_moves": 12,
+        "B": [
+          -90.0
+        ]
+      }
+    },
+    {
+      "check": "BACK FACE: posts G56 at B-180",
+      "status": "pass",
+      "detail": {
+        "offset_moves": 55,
+        "B": [
+          -180.0
+        ]
+      }
+    },
+    {
+      "check": "LEFT FACE: posts G57 at B90",
+      "status": "pass",
+      "detail": {
+        "offset_moves": 205,
+        "B": [
+          90.0
+        ]
+      }
+    },
+    {
+      "check": "front pocket in face coordinates: floor Z-.25, X within the 1.5 pocket",
+      "status": "pass",
+      "detail": {
+        "min_z": -0.25,
+        "max_abs_x": 0.6563
+      }
+    },
+    {
+      "check": "right holes at (+-.5303, +-.5303) Z-.5 in face coordinates (G83)",
+      "status": "pass",
+      "detail": [
+        [
+          83,
+          0.5303,
+          0.5303,
+          -0.5
+        ],
+        [
+          83,
+          0.5303,
+          -0.5303,
+          -0.5
+        ],
+        [
+          83,
+          -0.5303,
+          0.5303,
+          -0.5
+        ],
+        [
+          83,
+          -0.5303,
+          -0.5303,
+          -0.5
+        ]
+      ]
+    },
+    {
+      "check": "back bore in face coordinates: bottom Z-.375, within the 1.0 circle",
+      "status": "pass",
+      "detail": {
+        "min_z": -0.375,
+        "max_r": 0.3125
+      }
+    },
+    {
+      "check": "left pocket in face coordinates: floor Z-.25",
+      "status": "pass",
+      "detail": -0.25
+    },
+    {
+      "check": "timelapse video written",
+      "status": "pass",
+      "detail": "<repo>\\parts\\Test Parts\\03 HMC Cube\\results\\timelapse.gif"
+    }
+  ],
+  "notes": []
+}

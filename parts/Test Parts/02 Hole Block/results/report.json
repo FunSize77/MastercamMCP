@@ -1,0 +1,747 @@
+{
+  "summary": {
+    "title": "02 Hole Block",
+    "pass": 64,
+    "FAIL": 0,
+    "known": 1,
+    "seconds": 16.1
+  },
+  "objectives": [
+    "Every create_drill cycle posts the right canned cycle: drill+dwell G82, peck G83, chip_break G73, tap G84, LH tap G74, bore1 G85, bore2 G86, misc1/misc2.",
+    "Every way to pick holes: arc_diameter (circles at two Z levels), entity_ids, positions with a Z, bolt_circle.",
+    "Hole tops at two levels (Z0 and Z-.5): incremental feed plane gives each hole its own R plane; incremental depth from a position's Z. Retract and R plane share one absolute/incremental setting: a mix is refused or converted.",
+    "Tap feed = rpm / TPI for RH and LH taps (create_tool threads).",
+    "Hole tools: spot drill, drill, RH/LH tap, countersink, reamer, bore bar, end mill (helix bore with helix_up finish, circle mill with roughing and finish).",
+    "Every posted hole is where the print puts it, at the right bottom Z and R plane."
+  ],
+  "checks": [
+    {
+      "check": "machine VMC-3X-IN available (definition + simulation machine)",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "check": "machine group uses MILL DEFAULT.MCAM-MMD",
+      "status": "pass",
+      "detail": [
+        "<shared 2027>\\CNC_MACHINES\\MILL DEFAULT.MCAM-MMD"
+      ]
+    },
+    {
+      "check": "stock from the solid reads back",
+      "status": "pass",
+      "detail": {
+        "group_id": 1,
+        "stock": {
+          "shape": "Rectangle",
+          "size": [
+            5,
+            2.9999999999999996,
+            1.4999999999999998
+          ],
+          "origin": [
+            0,
+            0,
+            0
+          ],
+          "origin_location": "Top_Center",
+          "plane": "Top",
+          "displayed": true
+        }
+      }
+    },
+    {
+      "check": "T1 SpotDrillTool created and read back",
+      "status": "pass",
+      "detail": {
+        "number": 1,
+        "slot": 1,
+        "name": "1/2 SPOT 90",
+        "type": "SpotDrillTool",
+        "diameter": 0.5,
+        "corner_radius": 0,
+        "flute_length": 1,
+        "length": 2,
+        "flutes": 2,
+        "length_offset": 1,
+        "diameter_offset": 1,
+        "rpm": 3000,
+        "feed": 10,
+        "tip_angle": 90,
+        "is_drill": true,
+        "metric": false
+      }
+    },
+    {
+      "check": "T2 DrillTool created and read back",
+      "status": "pass",
+      "detail": {
+        "number": 2,
+        "slot": 2,
+        "name": "#7 DRILL",
+        "type": "DrillTool",
+        "diameter": 0.201,
+        "corner_radius": 0,
+        "flute_length": 1,
+        "length": 2,
+        "flutes": 2,
+        "length_offset": 2,
+        "diameter_offset": 2,
+        "rpm": 3500,
+        "feed": 12,
+        "tip_angle": 118,
+        "is_drill": true,
+        "metric": false
+      }
+    },
+    {
+      "check": "T3 TapRHTool created and read back",
+      "status": "pass",
+      "detail": {
+        "number": 3,
+        "slot": 3,
+        "name": "1/4-20 TAP",
+        "type": "TapRHTool",
+        "diameter": 0.25,
+        "corner_radius": 0,
+        "flute_length": 1,
+        "length": 2,
+        "flutes": 2,
+        "length_offset": 3,
+        "diameter_offset": 3,
+        "rpm": 500,
+        "feed": 0,
+        "tip_angle": 118,
+        "is_drill": true,
+        "metric": false
+      }
+    },
+    {
+      "check": "T4 TapLHTool created and read back",
+      "status": "pass",
+      "detail": {
+        "number": 4,
+        "slot": 4,
+        "name": "1/4-20 LH TAP",
+        "type": "TapLHTool",
+        "diameter": 0.25,
+        "corner_radius": 0,
+        "flute_length": 1,
+        "length": 2,
+        "flutes": 2,
+        "length_offset": 4,
+        "diameter_offset": 4,
+        "rpm": 500,
+        "feed": 0,
+        "tip_angle": 118,
+        "is_drill": true,
+        "metric": false
+      }
+    },
+    {
+      "check": "T5 CounterSinkTool created and read back",
+      "status": "pass",
+      "detail": {
+        "number": 5,
+        "slot": 5,
+        "name": "1/2 CSK 82",
+        "type": "CounterSinkTool",
+        "diameter": 0.5,
+        "corner_radius": 0,
+        "flute_length": 1,
+        "length": 2,
+        "flutes": 2,
+        "length_offset": 5,
+        "diameter_offset": 5,
+        "rpm": 1500,
+        "feed": 6,
+        "tip_angle": 82,
+        "is_drill": true,
+        "metric": false
+      }
+    },
+    {
+      "check": "T6 EndMillFlatTool created and read back",
+      "status": "pass",
+      "detail": {
+        "number": 6,
+        "slot": 6,
+        "name": "3/8 ENDMILL",
+        "type": "EndMillFlatTool",
+        "diameter": 0.375,
+        "corner_radius": 0,
+        "flute_length": 1,
+        "length": 2,
+        "flutes": 3,
+        "length_offset": 6,
+        "diameter_offset": 6,
+        "rpm": 8000,
+        "feed": 40,
+        "tip_angle": 45,
+        "is_drill": false,
+        "metric": false
+      }
+    },
+    {
+      "check": "T7 DrillTool created and read back",
+      "status": "pass",
+      "detail": {
+        "number": 7,
+        "slot": 7,
+        "name": "9/32 DRILL",
+        "type": "DrillTool",
+        "diameter": 0.281,
+        "corner_radius": 0,
+        "flute_length": 1,
+        "length": 2,
+        "flutes": 2,
+        "length_offset": 7,
+        "diameter_offset": 7,
+        "rpm": 3000,
+        "feed": 10,
+        "tip_angle": 118,
+        "is_drill": true,
+        "metric": false
+      }
+    },
+    {
+      "check": "T8 DrillTool created and read back",
+      "status": "pass",
+      "detail": {
+        "number": 8,
+        "slot": 8,
+        "name": "1/2 DRILL",
+        "type": "DrillTool",
+        "diameter": 0.5,
+        "corner_radius": 0,
+        "flute_length": 1,
+        "length": 2,
+        "flutes": 2,
+        "length_offset": 8,
+        "diameter_offset": 8,
+        "rpm": 1800,
+        "feed": 8,
+        "tip_angle": 118,
+        "is_drill": true,
+        "metric": false
+      }
+    },
+    {
+      "check": "T9 BoreTool created and read back",
+      "status": "pass",
+      "detail": {
+        "number": 9,
+        "slot": 9,
+        "name": ".750 BORE BAR",
+        "type": "BoreTool",
+        "diameter": 0.75,
+        "corner_radius": 0,
+        "flute_length": 1,
+        "length": 2,
+        "flutes": 2,
+        "length_offset": 9,
+        "diameter_offset": 9,
+        "rpm": 1200,
+        "feed": 4,
+        "tip_angle": 118,
+        "is_drill": true,
+        "metric": false
+      }
+    },
+    {
+      "check": "T10 DrillTool created and read back",
+      "status": "pass",
+      "detail": {
+        "number": 10,
+        "slot": 10,
+        "name": "23/64 DRILL",
+        "type": "DrillTool",
+        "diameter": 0.3594,
+        "corner_radius": 0,
+        "flute_length": 1,
+        "length": 2,
+        "flutes": 2,
+        "length_offset": 10,
+        "diameter_offset": 10,
+        "rpm": 2500,
+        "feed": 9,
+        "tip_angle": 118,
+        "is_drill": true,
+        "metric": false
+      }
+    },
+    {
+      "check": "T11 ReamerTool created and read back",
+      "status": "pass",
+      "detail": {
+        "number": 11,
+        "slot": 11,
+        "name": ".375 REAMER",
+        "type": "ReamerTool",
+        "diameter": 0.375,
+        "corner_radius": 0,
+        "flute_length": 1,
+        "length": 2,
+        "flutes": 2,
+        "length_offset": 11,
+        "diameter_offset": 11,
+        "rpm": 600,
+        "feed": 6,
+        "tip_angle": 118,
+        "is_drill": true,
+        "metric": false
+      }
+    },
+    {
+      "check": "SPOT UPPER: regenerated",
+      "status": "pass",
+      "detail": {}
+    },
+    {
+      "check": "SPOT LOWER: regenerated",
+      "status": "pass",
+      "detail": {}
+    },
+    {
+      "check": "DRILL .201 BY ARC SIZE: regenerated",
+      "status": "pass",
+      "detail": {}
+    },
+    {
+      "check": "DRILL BOLT CIRCLE: regenerated",
+      "status": "pass",
+      "detail": {}
+    },
+    {
+      "check": "TAP 1/4-20 RH: regenerated",
+      "status": "pass",
+      "detail": {}
+    },
+    {
+      "check": "TAP 1/4-20 LH: regenerated",
+      "status": "pass",
+      "detail": {}
+    },
+    {
+      "check": "COUNTERSINK: regenerated",
+      "status": "pass",
+      "detail": {}
+    },
+    {
+      "check": "DRILL CBORE THRU: regenerated",
+      "status": "pass",
+      "detail": {}
+    },
+    {
+      "check": "DRILL CENTER .5: regenerated",
+      "status": "pass",
+      "detail": {}
+    },
+    {
+      "check": "DRILL REAM HOLES: regenerated",
+      "status": "pass",
+      "detail": {}
+    },
+    {
+      "check": "BORE CENTER .750: regenerated",
+      "status": "pass",
+      "detail": {}
+    },
+    {
+      "check": "REAM .375: regenerated",
+      "status": "pass",
+      "detail": {}
+    },
+    {
+      "check": "MISC1 CYCLE: regenerated",
+      "status": "pass",
+      "detail": {}
+    },
+    {
+      "check": "MISC2 CYCLE: regenerated",
+      "status": "pass",
+      "detail": {}
+    },
+    {
+      "check": "helix bore (finish helix_up): regenerated",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "check": "circle mill (roughing + finish): regenerated",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "check": "drill: absolute retract with incremental R plane (no absolute top of stock) is refused",
+      "status": "pass",
+      "detail": "Error executing tool create_drill: ArgumentError: Drill cycles use one absolute/incremental setting for retract and feed_plane (the R plane). Give both the same *_incremental, or an absolute top_stock to convert the retract."
+    },
+    {
+      "check": "drill: retract .25 absolute over a Z-.5 top of stock is stored as .75 incremental, R plane incremental",
+      "status": "pass",
+      "detail": {
+        "Retract": 0.75,
+        "RetractIncremental": true,
+        "FeedPlane": 0.1,
+        "FeedPlaneIncremental": true,
+        "TopStock": -0.5
+      }
+    },
+    {
+      "check": "SPOT UPPER: deepest Z (operation_stats)",
+      "status": "pass",
+      "detail": {
+        "actual": -0.11,
+        "expected": -0.11,
+        "tol": 0.0005
+      }
+    },
+    {
+      "check": "SPOT LOWER: deepest Z (operation_stats)",
+      "status": "pass",
+      "detail": {
+        "actual": -0.61,
+        "expected": -0.61,
+        "tol": 0.0005
+      }
+    },
+    {
+      "check": "TAP 1/4-20 RH: deepest Z (operation_stats)",
+      "status": "pass",
+      "detail": {
+        "actual": -1.3,
+        "expected": -1.3,
+        "tol": 0.0005
+      }
+    },
+    {
+      "check": "HELIX BORE CBORE: deepest Z (operation_stats)",
+      "status": "pass",
+      "detail": {
+        "actual": -0.312,
+        "expected": -0.312,
+        "tol": 0.0005
+      }
+    },
+    {
+      "check": "CIRCLE MILL FROM SOLID: deepest Z (operation_stats)",
+      "status": "pass",
+      "detail": {
+        "actual": -0.25,
+        "expected": -0.25,
+        "tol": 0.0005
+      }
+    },
+    {
+      "check": "post: no dirty operations, no post errors",
+      "status": "pass",
+      "detail": {}
+    },
+    {
+      "check": "check_nc_file: no errors (with this machine's travel)",
+      "status": "pass",
+      "detail": []
+    },
+    {
+      "check": "program ends (M30/M2)",
+      "status": "pass",
+      "detail": [
+        1,
+        3,
+        4,
+        5,
+        6,
+        8,
+        9,
+        29,
+        30
+      ]
+    },
+    {
+      "check": "every tool change has G43 with its own H",
+      "status": "pass",
+      "detail": {
+        "1": [
+          1
+        ],
+        "2": [
+          2
+        ],
+        "3": [
+          3
+        ],
+        "4": [
+          4
+        ],
+        "5": [
+          5
+        ],
+        "6": [
+          6
+        ],
+        "7": [
+          7
+        ],
+        "8": [
+          8
+        ],
+        "9": [
+          9
+        ],
+        "10": [
+          10
+        ],
+        "11": [
+          11
+        ]
+      }
+    },
+    {
+      "check": "no cutting feed is F0",
+      "status": "pass",
+      "detail": {
+        "1": 10.0,
+        "2": 12.0,
+        "3": 0.05,
+        "4": 25.0,
+        "5": 6.0,
+        "7": 10.0,
+        "8": 8.0,
+        "10": 9.0,
+        "9": 4.0,
+        "11": 6.0,
+        "6": 7.5
+      }
+    },
+    {
+      "check": "machine envelope on VMC-3X-IN: travel, rotary, spindle, feed, magazine",
+      "status": "pass",
+      "detail": []
+    },
+    {
+      "check": "Z-map: no gouges",
+      "status": "pass",
+      "detail": {
+        "gouge_cells": 0,
+        "worst_gouge": null
+      }
+    },
+    {
+      "check": "Z-map: no material left",
+      "status": "pass",
+      "detail": {
+        "left_cells": 0,
+        "worst_left": null
+      }
+    },
+    {
+      "check": "Z-map: no rapid moves through stock",
+      "status": "pass",
+      "detail": []
+    },
+    {
+      "check": "HTML setup sheet written",
+      "status": "pass",
+      "detail": {
+        "path": "<repo>\\parts\\Test Parts\\02 Hole Block\\results\\setup_sheet.html",
+        "operations": 16,
+        "tools": 11,
+        "estimated_cycle_seconds": 465.47
+      }
+    },
+    {
+      "check": "Mastercam's native setup sheet (run_native_setup_sheet)",
+      "status": "known",
+      "detail": "Error executing tool run_native_setup_sheet: SetupSheetFailed: Mastercam's setup sheet generator failed. Use the generate_setup_sheet tool (HTML) instead. | Mastercam said: [Setup Sheet] Warning - size of rpxFiles array must equal number of selected machines. (clicked OK)",
+      "known": "run_native_setup_sheet passes no .rpx template, and Mastercam needs one per machine group. With a template (tested through execute_csharp) the setup sheet runs, but its PDF writer then stops on a modal 'file not found' for every bitmap the screenshot tool wrote and deleted earlier in the session. The add-in needs a fix for both."
+    },
+    {
+      "check": "spot: G82 with dwell P",
+      "status": "pass",
+      "detail": [
+        [
+          82,
+          0.2
+        ]
+      ]
+    },
+    {
+      "check": "spot lower: position Z -.5 + incremental depth -.11 = Z-.61",
+      "status": "pass",
+      "detail": [
+        -0.61
+      ]
+    },
+    {
+      "check": "spot lower: incremental feed plane = R-.4",
+      "status": "pass",
+      "detail": [
+        -0.4
+      ]
+    },
+    {
+      "check": "arc_diameter .201 found the 8 circles at both levels (G83)",
+      "status": "pass",
+      "detail": [
+        [
+          -2.0,
+          1.0
+        ],
+        [
+          -2.0,
+          -1.0
+        ],
+        [
+          -1.0,
+          1.0
+        ],
+        [
+          -1.0,
+          -1.0
+        ],
+        [
+          -0.5,
+          1.0
+        ],
+        [
+          -0.5,
+          -1.0
+        ],
+        [
+          0.5,
+          1.2
+        ],
+        [
+          0.5,
+          -1.2
+        ]
+      ]
+    },
+    {
+      "check": "G83 R plane follows each hole top (.1 / -.4)",
+      "status": "pass",
+      "detail": [
+        [
+          false,
+          0.1
+        ],
+        [
+          true,
+          -0.4
+        ]
+      ]
+    },
+    {
+      "check": "G83 peck Q.1",
+      "status": "pass",
+      "detail": [
+        0.1
+      ]
+    },
+    {
+      "check": "bolt circle: 6 holes at 30 deg + n*60 on dia 1.5 (G73)",
+      "status": "pass",
+      "detail": [
+        [
+          2.1495,
+          0.375
+        ],
+        [
+          1.5,
+          0.75
+        ],
+        [
+          0.8505,
+          0.375
+        ],
+        [
+          0.8505,
+          -0.375
+        ],
+        [
+          1.5,
+          -0.75
+        ],
+        [
+          2.1495,
+          -0.375
+        ]
+      ]
+    },
+    {
+      "check": "T3 tap cycle G84 at the right holes",
+      "status": "pass",
+      "detail": [
+        84
+      ]
+    },
+    {
+      "check": "T3 tap feed = S/20 TPI (500/20 = 25)",
+      "status": "pass",
+      "detail": 25.0
+    },
+    {
+      "check": "T4 tap cycle G74 at the right holes",
+      "status": "pass",
+      "detail": [
+        74
+      ]
+    },
+    {
+      "check": "T4 tap feed = S/20 TPI (500/20 = 25)",
+      "status": "pass",
+      "detail": 25.0
+    },
+    {
+      "check": "countersink: G82 to the .39 diameter depth",
+      "status": "pass",
+      "detail": [
+        [
+          82,
+          -0.2243
+        ]
+      ]
+    },
+    {
+      "check": "bore2 -> G86 (bore bar)",
+      "status": "pass",
+      "detail": [
+        86
+      ]
+    },
+    {
+      "check": "bore1 -> G85 (reamer)",
+      "status": "pass",
+      "detail": [
+        76,
+        85
+      ]
+    },
+    {
+      "check": "misc2 on the tap posts at its holes with a feed",
+      "status": "pass",
+      "detail": [
+        [
+          84,
+          0.05
+        ]
+      ]
+    },
+    {
+      "check": "thru holes reach their bottom Z",
+      "status": "pass",
+      "detail": [
+        -1.56
+      ]
+    },
+    {
+      "check": "timelapse video written",
+      "status": "pass",
+      "detail": "<repo>\\parts\\Test Parts\\02 Hole Block\\results\\timelapse.gif"
+    }
+  ],
+  "notes": [
+    "misc1 (reamer) posted cycles [76]; misc2 (tap) posted [84], G-codes in the program include [94, 95] and M29 present. What misc1/misc2 output is defined by the post."
+  ]
+}

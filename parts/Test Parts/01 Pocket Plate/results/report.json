@@ -1,0 +1,485 @@
+{
+  "summary": {
+    "title": "01 Pocket Plate",
+    "pass": 54,
+    "FAIL": 0,
+    "known": 1,
+    "seconds": 25.8
+  },
+  "objectives": [
+    "Open a STEP solid in an inch session and read size and units back (open_file, get_part_info, get_extents).",
+    "Draw chain wireframe with create_geometry: rounded rectangles, circles, a plain rectangle, lines and arcs, on a named level.",
+    "Facing in all four styles: zigzag, one_way, one_pass, dynamic.",
+    "Pocket subtypes: standard with two islands, remachining after a larger tool, island_facing with an island below the top, open (slot running off the part).",
+    "Contour subtypes: basic with depth cuts and stock to leave, oscillate_2d, ramp_2d, remachining_2d, chamfer_2d (chamfer width set through the generic parameter tools).",
+    "Generic parameters: find unknown parameter names with get_operation_parameters and set them with set_operation_parameters.",
+    "Posted NC removes exactly the designed material: an independent Z-map finds no gouge, no material left, no rapid through stock."
+  ],
+  "checks": [
+    {
+      "check": "part opens in inch units",
+      "status": "pass",
+      "detail": "inch"
+    },
+    {
+      "check": "STEP size reads 6 x 4 x .75 in",
+      "status": "pass",
+      "detail": [
+        6,
+        4,
+        0.75
+      ]
+    },
+    {
+      "check": "machine VMC-3X-IN available (definition + simulation machine)",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "check": "machine group uses MILL DEFAULT.MCAM-MMD",
+      "status": "pass",
+      "detail": [
+        "<shared 2027>\\CNC_MACHINES\\MILL DEFAULT.MCAM-MMD"
+      ]
+    },
+    {
+      "check": "stock box reads back",
+      "status": "pass",
+      "detail": {
+        "group_id": 1,
+        "stock": {
+          "shape": "Rectangle",
+          "size": [
+            6.25,
+            4.25,
+            0.8500000000000001
+          ],
+          "origin": [
+            0,
+            0,
+            0.05
+          ],
+          "origin_location": "Top_Center",
+          "plane": "Top",
+          "displayed": true
+        }
+      }
+    },
+    {
+      "check": "create_geometry returns ids per shape",
+      "status": "pass",
+      "detail": [
+        8,
+        8,
+        1,
+        4,
+        8,
+        1,
+        1,
+        1,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "check": "rounded rectangle = 4 lines + 4 arcs",
+      "status": "pass",
+      "detail": 8
+    },
+    {
+      "check": "circle with a third coordinate lands at that Z",
+      "status": "pass",
+      "detail": [
+        {
+          "id": 110,
+          "type": "arc",
+          "level": 10,
+          "color": 1,
+          "selected": false,
+          "blanked": false,
+          "center": [
+            1.6,
+            0.6,
+            -0.2
+          ],
+          "plane": "Top",
+          "radius": 0.375,
+          "start_angle": 0,
+          "end_angle": 360
+        }
+      ]
+    },
+    {
+      "check": "four tools in the part",
+      "status": "pass",
+      "detail": [
+        1,
+        2,
+        3,
+        4
+      ]
+    },
+    {
+      "check": "facing zigzag: regenerated",
+      "status": "pass",
+      "detail": {}
+    },
+    {
+      "check": "pocket standard with 2 islands: regenerated",
+      "status": "pass",
+      "detail": {}
+    },
+    {
+      "check": "pocket A chained boundary + 2 islands",
+      "status": "pass",
+      "detail": 3
+    },
+    {
+      "check": "pocket remachining (.25 after .5): regenerated",
+      "status": "pass",
+      "detail": {}
+    },
+    {
+      "check": "pocket island_facing, island top Z-.2: regenerated",
+      "status": "pass",
+      "detail": {}
+    },
+    {
+      "check": "pocket open (slot off the part edge): regenerated",
+      "status": "pass",
+      "detail": {}
+    },
+    {
+      "check": "contour remachining_2d (slot corners): regenerated",
+      "status": "pass",
+      "detail": {}
+    },
+    {
+      "check": "contour basic, depth cuts + .01 stock: regenerated",
+      "status": "pass",
+      "detail": {}
+    },
+    {
+      "check": "contour oscillate_2d (OD finish): regenerated",
+      "status": "pass",
+      "detail": {}
+    },
+    {
+      "check": "contour ramp_2d (pocket B wall): regenerated",
+      "status": "pass",
+      "detail": {}
+    },
+    {
+      "check": "contour chamfer_2d (top edge): regenerated",
+      "status": "pass",
+      "detail": {}
+    },
+    {
+      "check": "chamfer parameters are discoverable",
+      "status": "pass",
+      "detail": [
+        "Chamfer.Depth",
+        "Chamfer.ToolTipOffset",
+        "Chamfer.Width"
+      ]
+    },
+    {
+      "check": "chamfer regenerated after set_operation_parameters",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "check": "chamfer width reads back",
+      "status": "pass",
+      "detail": {
+        "actual": 0.03,
+        "expected": 0.03,
+        "tol": 1e-06
+      }
+    },
+    {
+      "check": "facing one_way: regenerated",
+      "status": "pass",
+      "detail": {}
+    },
+    {
+      "check": "facing dynamic: regenerated",
+      "status": "pass",
+      "detail": {}
+    },
+    {
+      "check": "one_pass with a tool narrower than the part: not regenerated, Mastercam's reason returned",
+      "status": "pass",
+      "detail": {
+        "regenerated": false,
+        "messages": "Tool diameter is not large enough to face the part in one pass Toolpath regeneration failed.\n\n13 - Facing - [WCS: Top] - [Tplane: Top] - FACE ONE_PASS 2IN"
+      }
+    },
+    {
+      "check": "facing one_pass (5 in face mill): regenerated",
+      "status": "pass",
+      "detail": {}
+    },
+    {
+      "check": "FACE TOP: deepest Z (operation_stats)",
+      "status": "pass",
+      "detail": {
+        "actual": 0,
+        "expected": 0,
+        "tol": 0.0005
+      }
+    },
+    {
+      "check": "POCKET A ROUGH: deepest Z (operation_stats)",
+      "status": "pass",
+      "detail": {
+        "actual": -0.375,
+        "expected": -0.375,
+        "tol": 0.0005
+      }
+    },
+    {
+      "check": "POCKET A REMACHINE: deepest Z (operation_stats)",
+      "status": "pass",
+      "detail": {
+        "actual": -0.375,
+        "expected": -0.375,
+        "tol": 0.0005
+      }
+    },
+    {
+      "check": "POCKET B ISLAND FACE: deepest Z (operation_stats)",
+      "status": "pass",
+      "detail": {
+        "actual": -0.5,
+        "expected": -0.5,
+        "tol": 0.0005
+      }
+    },
+    {
+      "check": "SLOT OPEN POCKET: deepest Z (operation_stats)",
+      "status": "pass",
+      "detail": {
+        "actual": -0.25,
+        "expected": -0.25,
+        "tol": 0.0005
+      }
+    },
+    {
+      "check": "OD ROUGH: deepest Z (operation_stats)",
+      "status": "pass",
+      "detail": {
+        "actual": -0.75,
+        "expected": -0.75,
+        "tol": 0.0005
+      }
+    },
+    {
+      "check": "OD FINISH OSCILLATE: deepest Z (operation_stats)",
+      "status": "pass",
+      "detail": {
+        "actual": -0.75,
+        "expected": -0.75,
+        "tol": 0.0005
+      }
+    },
+    {
+      "check": "POCKET B WALL RAMP: deepest Z (operation_stats)",
+      "status": "pass",
+      "detail": {
+        "actual": -0.5,
+        "expected": -0.5,
+        "tol": 0.0005
+      }
+    },
+    {
+      "check": "FACE ONE_WAY: deepest Z (operation_stats)",
+      "status": "pass",
+      "detail": {
+        "actual": 0,
+        "expected": 0,
+        "tol": 0.0005
+      }
+    },
+    {
+      "check": "FACE ONE_PASS: deepest Z (operation_stats)",
+      "status": "pass",
+      "detail": {
+        "actual": 0,
+        "expected": 0,
+        "tol": 0.0005
+      }
+    },
+    {
+      "check": "FACE DYNAMIC: deepest Z (operation_stats)",
+      "status": "pass",
+      "detail": {
+        "actual": 0,
+        "expected": 0,
+        "tol": 0.0005
+      }
+    },
+    {
+      "check": "chamfer tool tip Z = -(width + tip offset)",
+      "status": "pass",
+      "detail": {
+        "actual": -0.08,
+        "expected": -0.08,
+        "tol": 0.001
+      }
+    },
+    {
+      "check": "post: no dirty operations, no post errors",
+      "status": "pass",
+      "detail": {
+        "mastercam_messages": [
+          {
+            "title": "Partial NCI output file",
+            "text": "Not all operations for <home>\\Documents\\My Mastercam 2027\\Mastercam\\MILL\\NCI\\01 Pocket Plate.nci have been selected for posting.  Post all?",
+            "buttons": [
+              "Yes",
+              "No",
+              "Cancel"
+            ],
+            "action": "clicked No"
+          }
+        ]
+      }
+    },
+    {
+      "check": "check_nc_file: no errors (with this machine's travel)",
+      "status": "pass",
+      "detail": []
+    },
+    {
+      "check": "program ends (M30/M2)",
+      "status": "pass",
+      "detail": [
+        1,
+        3,
+        5,
+        6,
+        8,
+        9,
+        30
+      ]
+    },
+    {
+      "check": "every tool change has G43 with its own H",
+      "status": "pass",
+      "detail": {
+        "1": [
+          1
+        ],
+        "2": [
+          2
+        ],
+        "3": [
+          3
+        ],
+        "4": [
+          4
+        ]
+      }
+    },
+    {
+      "check": "no cutting feed is F0",
+      "status": "pass",
+      "detail": {
+        "1": 20.0,
+        "2": 20.0,
+        "3": 12.0,
+        "4": 15.0
+      }
+    },
+    {
+      "check": "machine envelope on VMC-3X-IN: travel, rotary, spindle, feed, magazine",
+      "status": "pass",
+      "detail": []
+    },
+    {
+      "check": "Z-map: no gouges",
+      "status": "pass",
+      "detail": {
+        "gouge_cells": 0,
+        "worst_gouge": null
+      }
+    },
+    {
+      "check": "Z-map: no material left",
+      "status": "pass",
+      "detail": {
+        "left_cells": 0,
+        "worst_left": null
+      }
+    },
+    {
+      "check": "Z-map: no rapid moves through stock",
+      "status": "pass",
+      "detail": []
+    },
+    {
+      "check": "HTML setup sheet written",
+      "status": "pass",
+      "detail": {
+        "path": "<repo>\\parts\\Test Parts\\01 Pocket Plate\\results\\setup_sheet.html",
+        "operations": 13,
+        "tools": 5,
+        "estimated_cycle_seconds": 579.68
+      }
+    },
+    {
+      "check": "Mastercam's native setup sheet (run_native_setup_sheet)",
+      "status": "known",
+      "detail": "Error executing tool run_native_setup_sheet: SetupSheetFailed: Mastercam's setup sheet generator failed. Use the generate_setup_sheet tool (HTML) instead. | Mastercam said: [Setup Sheet] Warning - size of rpxFiles array must equal number of selected machines. (clicked OK)",
+      "known": "run_native_setup_sheet passes no .rpx template, and Mastercam needs one per machine group. With a template (tested through execute_csharp) the setup sheet runs, but its PDF writer then stops on a modal 'file not found' for every bitmap the screenshot tool wrote and deleted earlier in the session. The add-in needs a fix for both."
+    },
+    {
+      "check": "NC uses tools 1-4 (T4 = the chamfer)",
+      "status": "pass",
+      "detail": [
+        1,
+        2,
+        3,
+        2,
+        3,
+        2,
+        3,
+        4
+      ]
+    },
+    {
+      "check": "remachining needed: the .5 rough alone leaves material in pocket A",
+      "status": "pass",
+      "detail": {
+        "at": [
+          -2.42,
+          -0.38
+        ],
+        "by": 0.375,
+        "cut_z": 0.0,
+        "finished_z": -0.375
+      }
+    },
+    {
+      "check": "remachining (T3) cuts at the pocket A floor",
+      "status": "pass",
+      "detail": 106
+    },
+    {
+      "check": "saved .mcam",
+      "status": "pass",
+      "detail": {
+        "saved": "<repo>\\parts\\Test Parts\\01 Pocket Plate\\results\\01 Pocket Plate.mcam",
+        "bytes": 1505723
+      }
+    },
+    {
+      "check": "timelapse video written",
+      "status": "pass",
+      "detail": "<repo>\\parts\\Test Parts\\01 Pocket Plate\\results\\timelapse.gif"
+    }
+  ],
+  "notes": []
+}

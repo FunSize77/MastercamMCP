@@ -1,0 +1,37 @@
+{
+  "id": "HMC-4X-B-MM",
+  "name": "4-axis HMC with B table (metric)",
+  "kind": "hmc",
+  "units": "mm",
+  "description": "The same HMC with the metric machine definition.",
+  "machine_definition": "{SHARED}/CNC_MACHINES/MILL 4 - AXIS HMC MM.mcam-mmd",
+  "simulation": "{SHARED}/MachineSimulation/MachSim/3_4AXGEN_HMCTB/3_4AXGEN_HMCTB.xml",
+  "limits": {
+    "max_rpm": 12000,
+    "max_cut_feed_ipm": 500,
+    "rapid_ipm": 1400,
+    "tool_capacity": 60,
+    "max_tool_diameter_in": 4.0,
+    "max_tool_length_in": 14.0,
+    "rotary": {
+      "axis": "B",
+      "continuous": true
+    }
+  },
+  "setup": {
+    "work_offsets_mm": {
+      "G54": [
+        0,
+        200,
+        200
+      ],
+      "G55": [
+        0,
+        200,
+        200
+      ]
+    },
+    "tool_gauge_length_mm": 150,
+    "note": "As HMC-4X-B-IN."
+  }
+}

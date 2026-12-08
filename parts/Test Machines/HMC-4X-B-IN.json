@@ -1,0 +1,47 @@
+{
+  "id": "HMC-4X-B-IN",
+  "name": "4-axis HMC with B table (inch)",
+  "kind": "hmc",
+  "units": "inch",
+  "description": "Horizontal machining center, 500 mm pallet with a full B axis, tombstone work.",
+  "machine_definition": "{SHARED}/CNC_MACHINES/MILL 4 - AXIS HMC.mcam-mmd",
+  "simulation": "{SHARED}/MachineSimulation/MachSim/3_4AXGEN_HMCTB/3_4AXGEN_HMCTB.xml",
+  "limits": {
+    "max_rpm": 12000,
+    "max_cut_feed_ipm": 500,
+    "rapid_ipm": 1400,
+    "tool_capacity": 60,
+    "max_tool_diameter_in": 4.0,
+    "max_tool_length_in": 14.0,
+    "rotary": {
+      "axis": "B",
+      "continuous": true
+    }
+  },
+  "setup": {
+    "work_offsets_mm": {
+      "G54": [
+        0,
+        200,
+        200
+      ],
+      "G55": [
+        0,
+        200,
+        200
+      ],
+      "G56": [
+        0,
+        200,
+        200
+      ],
+      "G57": [
+        0,
+        200,
+        200
+      ]
+    },
+    "tool_gauge_length_mm": 150,
+    "note": "One offset per tombstone face, each with its program zero on that face; Y 200 mm above the B-axis table, Z 200 mm from the Z-axis zero."
+  }
+}

@@ -1,0 +1,368 @@
+{
+  "summary": {
+    "title": "04 Spiral Gear",
+    "pass": 33,
+    "FAIL": 0,
+    "known": 1,
+    "seconds": 14.9
+  },
+  "objectives": [
+    "A metric job end to end: the part is metric (new_file units=metric, then the mm STEP), the machine is the metric HMC, tools, feeds and NC are in mm.",
+    "Stock from a modeled blank: the turned gear blank (merged STOCK STEP) assigned with set_stock entity, read back with get_stock.",
+    "Keyway 12 wide x 23.4 from the axis, through the 40 bore: an open-chain contour from the hub end with depth cuts, the cutter kept inside the slot (comp side), checked in the Z-map.",
+    "Radial M8x1.25 on the keyway centerline, 32 from the hub end: spot, 6.8 drill, tap from a plane on the taper with Z0 on the surface; tap feed = pitch x rpm.",
+    "B and work offset per face on the metric HMC: hub end G54, radial hole G55.",
+    "Audit the server's unit-sensitive defaults in a metric part (circle mill finish spacing).",
+    "The gear teeth are out of scope (they need a gear hobbing or 4th-axis tooth toolpath the server does not offer)."
+  ],
+  "checks": [
+    {
+      "check": "metric configuration active (new_file units)",
+      "status": "pass",
+      "detail": {
+        "current_file": null,
+        "units": "mm"
+      }
+    },
+    {
+      "check": "part is metric",
+      "status": "pass",
+      "detail": "mm"
+    },
+    {
+      "check": "part size 76 x 79.85 x 76 mm",
+      "status": "pass",
+      "detail": [
+        76,
+        79.85,
+        76
+      ]
+    },
+    {
+      "check": "machine HMC-4X-B-MM available (definition + simulation machine)",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "check": "machine group uses MILL 4 - AXIS HMC MM.mcam-mmd",
+      "status": "pass",
+      "detail": [
+        "<shared 2027>\\CNC_MACHINES\\MILL 4 - AXIS HMC MM.mcam-mmd"
+      ]
+    },
+    {
+      "check": "merged STOCK STEP: a second solid (the blank)",
+      "status": "pass",
+      "detail": [
+        [
+          9,
+          1
+        ],
+        [
+          80,
+          2
+        ]
+      ]
+    },
+    {
+      "check": "get_stock reads back the modeled blank",
+      "status": "pass",
+      "detail": {
+        "group_id": 1,
+        "stock": {
+          "shape": "SolidOrMesh",
+          "size": [
+            75.97522735595703,
+            79.8499984741211,
+            75.98760986328125
+          ],
+          "origin": [
+            0,
+            0,
+            0
+          ],
+          "origin_location": "Top_Center",
+          "plane": "Top",
+          "displayed": true,
+          "entity_id": 80,
+          "entity_exists": true,
+          "entity_level": 2
+        }
+      }
+    },
+    {
+      "check": "HUB END plane looks down the bore (+Y), origin on the hub end",
+      "status": "pass",
+      "detail": {
+        "id": 52,
+        "name": "HUB END",
+        "origin": [
+          0,
+          79.85,
+          0
+        ],
+        "x_axis": [
+          -1,
+          0,
+          0
+        ],
+        "y_axis": [
+          0,
+          0,
+          1
+        ],
+        "z_axis": [
+          0,
+          1,
+          0
+        ],
+        "work_offset": 0,
+        "current": []
+      }
+    },
+    {
+      "check": "M8 RADIAL plane: Z0 on the taper at the hole (r = 32.908)",
+      "status": "pass",
+      "detail": {
+        "actual": 32.907734,
+        "expected": 32.90773405698779,
+        "tol": 0.001
+      }
+    },
+    {
+      "check": "tools in mm (8 / 10 / 6.8 / 8 / 4)",
+      "status": "pass",
+      "detail": {
+        "4": [
+          8,
+          true
+        ],
+        "2": [
+          10,
+          true
+        ],
+        "5": [
+          4,
+          true
+        ],
+        "3": [
+          6.8,
+          true
+        ],
+        "1": [
+          8,
+          true
+        ]
+      }
+    },
+    {
+      "check": "KEYWAY: regenerated",
+      "status": "pass",
+      "detail": {}
+    },
+    {
+      "check": "open chain: comp_side left (the slot side of the drawn direction) keeps the cutter in the slot",
+      "status": "pass",
+      "detail": {
+        "toolpath_world_max_x": 19.4,
+        "keyway_floor_world_x": 23.4,
+        "tool_center_limit": 19.4
+      }
+    },
+    {
+      "check": "M8 SPOT: regenerated",
+      "status": "pass",
+      "detail": {}
+    },
+    {
+      "check": "M8 DRILL 6.8: regenerated",
+      "status": "pass",
+      "detail": {}
+    },
+    {
+      "check": "M8 TAP: regenerated",
+      "status": "pass",
+      "detail": {}
+    },
+    {
+      "check": "circle mill default finish spacing is sensible in mm (>= 0.05 mm)",
+      "status": "pass",
+      "detail": {
+        "PassSpacing": 0.12,
+        "expected": "0.12 mm (the add-in default in a metric part)"
+      }
+    },
+    {
+      "check": "post: no dirty operations, no post errors",
+      "status": "pass",
+      "detail": {}
+    },
+    {
+      "check": "check_nc_file: no errors (with this machine's travel)",
+      "status": "pass",
+      "detail": []
+    },
+    {
+      "check": "program ends (M30/M2)",
+      "status": "pass",
+      "detail": [
+        1,
+        3,
+        5,
+        6,
+        8,
+        9,
+        30
+      ]
+    },
+    {
+      "check": "every tool change has G43 with its own H",
+      "status": "pass",
+      "detail": {
+        "1": [
+          1
+        ],
+        "2": [
+          2
+        ],
+        "3": [
+          3
+        ],
+        "4": [
+          4
+        ]
+      }
+    },
+    {
+      "check": "no cutting feed is F0",
+      "status": "pass",
+      "detail": {
+        "1": 150.0,
+        "2": 200.0,
+        "3": 250.0,
+        "4": 375.0
+      }
+    },
+    {
+      "check": "machine envelope on HMC-4X-B-MM: travel, rotary, spindle, feed, magazine",
+      "status": "pass",
+      "detail": []
+    },
+    {
+      "check": "Z-map: no gouges",
+      "status": "pass",
+      "detail": {
+        "gouge_cells": 0,
+        "worst_gouge": null
+      }
+    },
+    {
+      "check": "Z-map: no material left",
+      "status": "pass",
+      "detail": {
+        "left_cells": 0,
+        "worst_left": null
+      }
+    },
+    {
+      "check": "Z-map: no rapid moves through stock",
+      "status": "pass",
+      "detail": []
+    },
+    {
+      "check": "HTML setup sheet written",
+      "status": "pass",
+      "detail": {
+        "path": "<repo>\\parts\\Test Parts\\04 Spiral Gear\\results\\setup_sheet.html",
+        "operations": 4,
+        "tools": 5,
+        "estimated_cycle_seconds": 263.3
+      }
+    },
+    {
+      "check": "Mastercam's native setup sheet (run_native_setup_sheet)",
+      "status": "known",
+      "detail": "Error executing tool run_native_setup_sheet: SetupSheetFailed: Mastercam's setup sheet generator failed. Use the generate_setup_sheet tool (HTML) instead. | Mastercam said: [Setup Sheet] Warning - size of rpxFiles array must equal number of selected machines. (clicked OK)",
+      "known": "run_native_setup_sheet passes no .rpx template, and Mastercam needs one per machine group. With a template (tested through execute_csharp) the setup sheet runs, but its PDF writer then stops on a modal 'file not found' for every bitmap the screenshot tool wrote and deleted earlier in the session. The add-in needs a fix for both."
+    },
+    {
+      "check": "NC is metric (G21)",
+      "status": "pass",
+      "detail": [
+        0,
+        1,
+        3,
+        17,
+        21,
+        28,
+        40,
+        43,
+        49,
+        54,
+        55,
+        80,
+        82,
+        83,
+        84,
+        90,
+        91,
+        94,
+        98
+      ]
+    },
+    {
+      "check": "hub end: G54 at B-180",
+      "status": "pass",
+      "detail": [
+        -180.0
+      ]
+    },
+    {
+      "check": "radial hole: G55 at B-90",
+      "status": "pass",
+      "detail": [
+        -90.0
+      ]
+    },
+    {
+      "check": "keyway reaches Z-51.85 in depth cuts of <= 3 mm",
+      "status": "pass",
+      "detail": {
+        "min_z": -51.85,
+        "levels": 18
+      }
+    },
+    {
+      "check": "M8 tap: G84 at X0 Y0 (G55), feed = 1.25 x 300 = 375 mm/min",
+      "status": "pass",
+      "detail": [
+        [
+          84,
+          0.0,
+          0.0,
+          -10.508,
+          375.0
+        ]
+      ]
+    },
+    {
+      "check": "6.8 drill breaks into the keyway (bottom below the keyway floor)",
+      "status": "pass",
+      "detail": [
+        [
+          83,
+          -12.708
+        ]
+      ]
+    },
+    {
+      "check": "timelapse video written",
+      "status": "pass",
+      "detail": "<repo>\\parts\\Test Parts\\04 Spiral Gear\\results\\timelapse.gif"
+    }
+  ],
+  "notes": [
+    "Merged geometry keeps the level it was read on, not the active level: find the blank by id (the newest solid).",
+    "Keyway: open chain from inside the bore (X-17.0) out to the floor at X-23.4 and back; the bore edge is at X-19.079."
+  ]
+}

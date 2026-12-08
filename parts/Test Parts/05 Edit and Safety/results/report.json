@@ -1,0 +1,527 @@
+{
+  "summary": {
+    "title": "05 Edit and Safety",
+    "pass": 60,
+    "FAIL": 0,
+    "known": 0,
+    "seconds": 12.6
+  },
+  "objectives": [
+    "Session tools: mastercam_status, get_state, knowledge (master guide and search), list_levels.",
+    "create_tool makes all 22 tool types and list_tools reads every one back with its type.",
+    "Operation edits round-trip: set_operation_parameters then get_operation_parameters; update_operation (name, speeds, feeds, offsets, lock); copy_operations, move_operations, delete_operations; set_active_group, set_output_folder.",
+    "Bad input is refused with a useful message (unknown parameter path, missing tool), and a locked operation is protected.",
+    "Deleting an operation's geometry and regenerating is reported, not silently accepted.",
+    "get_cycle_time, post_process with also_nci, read_nc_file paging, check_nc_file catching deliberate faults in copies of the NC.",
+    "Files: save_file overwrite guard, export_file in every format (and a refused one), screenshots of every view.",
+    "Path policy: with MCAM_MCP_ALLOWED_DIRS set, paths outside the allowed folders are refused before Mastercam sees them."
+  ],
+  "checks": [
+    {
+      "check": "mastercam_status: bridge connected, Mastercam version reported",
+      "status": "pass",
+      "detail": {
+        "server_version": "1.0.2",
+        "bridge_connected": true,
+        "scripts_enabled": true
+      }
+    },
+    {
+      "check": "knowledge: master guide lists the guides",
+      "status": "pass",
+      "detail": "{'topic': 'index', 'text': \"# Mastercam MCP: master guide\\n\\nYou are driving a real Mastercam 2027 session on the user's PC. The window is in front of them. Work like a careful CAM\\nprogrammer: unders"
+    },
+    {
+      "check": "knowledge search finds post_errors",
+      "status": "pass",
+      "detail": "{'search': 'post_errors', 'hits': [{'topic': 'planes', 'line': 28, 'text': '**B90**, each face posted in its own coordinates and work offset. The same post outputs a Top tool plane (normal along\\nthe "
+    },
+    {
+      "check": "machine VMC-3X-IN available (definition + simulation machine)",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "check": "machine group uses MILL DEFAULT.MCAM-MMD",
+      "status": "pass",
+      "detail": [
+        "<shared 2027>\\CNC_MACHINES\\MILL DEFAULT.MCAM-MMD"
+      ]
+    },
+    {
+      "check": "get_state: file, machine group and planes",
+      "status": "pass",
+      "detail": {
+        "file": "<repo>\\parts\\Test Parts\\01 Pocket Plate\\01 Pocket Plate.step",
+        "units": "inch",
+        "machine_group": {
+          "id": 1,
+          "name": "Machine Group-1",
+          "machine": "<shared 2027>\\CNC_MACHINES\\MILL DEFAULT.MCAM-MMD"
+        },
+        "active_group": {
+          "id": 1,
+          "name": "Machine Group-1",
+          "toolpath_group": false
+        },
+        "wcs": {
+          "id": 1,
+          "name": "Top",
+          "work_offset": null
+        },
+        "tool_plane": {
+          "id": 1,
+          "name": "Top",
+          "work_offset": null
+        },
+        "construction_plane": {
+          "id": 1,
+          "name": "Top",
+          "work_offset": null
+        },
+        "construction_depth": 0
+      }
+    },
+    {
+      "check": "list_levels: the solid's level is listed",
+      "status": "pass",
+      "detail": [
+        {
+          "number": 1,
+          "name": "01 Pocket Plate|PocketPlate",
+          "entities": 1,
+          "visible": true,
+          "active": true
+        }
+      ]
+    },
+    {
+      "check": "all 22 tool types created and listed",
+      "status": "pass",
+      "detail": {
+        "made": 22,
+        "listed": 22
+      }
+    },
+    {
+      "check": "every tool reads back a distinct Mastercam tool type",
+      "status": "pass",
+      "detail": {
+        "1": "EndMillFlatTool",
+        "2": "EndMillBullnoseTool",
+        "3": "EndMillSphericalTool",
+        "4": "DrillTool",
+        "5": "SpotDrillTool",
+        "6": "CenterDrillTool",
+        "7": "TapRHTool",
+        "8": "TapLHTool",
+        "9": "ReamerTool",
+        "10": "BoreTool",
+        "11": "CounterBoreTool",
+        "12": "CounterSinkTool",
+        "13": "ChamferMillTool",
+        "14": "FaceMillTool",
+        "15": "SlotMillTool",
+        "16": "ThreadMillTool",
+        "17": "HighFeedMillTool",
+        "18": "EngraveTool",
+        "19": "TaperedMillTool",
+        "20": "LollipopMillTool",
+        "21": "DoveMillTool",
+        "22": "RadiusMillTool"
+      }
+    },
+    {
+      "check": "create_pocket with a missing tool is refused and names the tool",
+      "status": "pass",
+      "detail": "Error executing tool create_pocket: NotFound: No tool number 99 in the part. create_tool first (or list_tools)."
+    },
+    {
+      "check": "set/get parameters round trip (DepthCuts.MaxRoughStep .08, Linking.Depth -.3)",
+      "status": "pass",
+      "detail": {
+        "DepthCuts": {
+          "TaperAngleOnIslands": 3,
+          "TaperAngleOnWalls": 3,
+          "TaperedWalls": false,
+          "CutOrderByDepth": false,
+          "SubprogramIsIncremental": true,
+          "UseSubprogram": false,
+          "UseIslandDepths": false,
+          "KeepToolDown": false,
+          "FinishStep": 0.05,
+          "FinishNumberCuts": 0,
+          "MaxRoughStep": 0.08,
+          "Enabled": true
+        },
+        "Depth": -0.3
+      }
+    },
+    {
+      "check": "unknown parameter path refused with a useful message",
+      "status": "pass",
+      "detail": "Error executing tool set_operation_parameters: ArgumentError: PocketDepthCutsParams has no parameter 'NoSuchThing'"
+    },
+    {
+      "check": "update_operation: name, rpm, feeds, H/D offsets read back",
+      "status": "pass",
+      "detail": {
+        "name": "POCKET RENAMED",
+        "spindle_speed": 8500,
+        "feed_rate": 55,
+        "plunge_rate": 15,
+        "length_offset": 21,
+        "diameter_offset": 21
+      }
+    },
+    {
+      "check": "a locked operation is not changed by set_operation_parameters",
+      "status": "pass",
+      "detail": {
+        "error": "Error executing tool set_operation_parameters: Locked: Operation 1 ('POCKET RENAMED') is locked. Unlock it first (update_operation locked: false).",
+        "depth_after": -0.3
+      }
+    },
+    {
+      "check": "copy_operations: one regenerated copy named '... B'",
+      "status": "pass",
+      "detail": {
+        "new_ids": [
+          3
+        ]
+      }
+    },
+    {
+      "check": "move_operations: the copy now runs first",
+      "status": "pass",
+      "detail": {
+        "order": [
+          "POCKET RENAMED B",
+          "POCKET RENAMED",
+          "DRILL 2 HOLES"
+        ],
+        "result": {
+          "order": [
+            {
+              "id": 3,
+              "name": "POCKET RENAMED B",
+              "group_id": 3
+            },
+            {
+              "id": 1,
+              "name": "POCKET RENAMED",
+              "group_id": 3
+            },
+            {
+              "id": 2,
+              "name": "DRILL 2 HOLES",
+              "group_id": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "check": "delete_operations: the copy is gone",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "check": "set_active_group: a new operation goes into the group made active",
+      "status": "pass",
+      "detail": {
+        "group": 3,
+        "first": 3,
+        "second": 4
+      }
+    },
+    {
+      "check": "set_output_folder reads back",
+      "status": "pass",
+      "detail": "<repo>\\parts\\Test Parts\\05 Edit and Safety\\results\\nc"
+    },
+    {
+      "check": "deleting a contour's chain then regenerating is reported (error or still dirty), not silently accepted",
+      "status": "pass",
+      "detail": {
+        "regen": {
+          "regenerated": [],
+          "errors": [
+            {
+              "id": 5,
+              "name": "RING CONTOUR",
+              "error": "regenerate returned false"
+            }
+          ],
+          "still_dirty": [
+            5
+          ],
+          "mastercam_messages": [
+            {
+              "title": "Warning",
+              "text": "Toolpath regeneration failed.\n\n1 - Contour (2D) - [WCS: Top] - [Tplane: Top] - RING CONTOUR",
+              "buttons": [
+                "OK"
+              ],
+              "action": "clicked OK"
+            }
+          ]
+        },
+        "dirty": true
+      }
+    },
+    {
+      "check": "get_cycle_time: total equals the sum of the operations",
+      "status": "pass",
+      "detail": {
+        "operations": [
+          {
+            "id": 1,
+            "name": "POCKET RENAMED",
+            "seconds": 59.33
+          },
+          {
+            "id": 2,
+            "name": "DRILL 2 HOLES",
+            "seconds": 7.78
+          }
+        ],
+        "total_seconds": 67.11
+      }
+    },
+    {
+      "check": "post_process: the NC is written to output_dir",
+      "status": "pass",
+      "detail": [
+        "<repo>\\parts\\Test Parts\\05 Edit and Safety\\results\\nc\\01 Pocket Plate.NC",
+        "<repo>\\parts\\Test Parts\\05 Edit and Safety\\results\\nc\\01 Pocket Plate.nci"
+      ]
+    },
+    {
+      "check": "post_process also_nci: the NCI is written to output_dir and reported",
+      "status": "pass",
+      "detail": {
+        "files": [
+          "<repo>\\parts\\Test Parts\\05 Edit and Safety\\results\\nc\\01 Pocket Plate.NC",
+          "<repo>\\parts\\Test Parts\\05 Edit and Safety\\results\\nc\\01 Pocket Plate.nci"
+        ],
+        "nci_went_to": "<home>\\Documents\\My Mastercam 2027\\Mastercam\\MILL\\NCI\\01 Pocket Plate.nci"
+      }
+    },
+    {
+      "check": "read_nc_file pages: lines 1-20, then 21-40 starting with line 21",
+      "status": "pass",
+      "detail": {
+        "total_lines": 197,
+        "page2_first": "N210 G1 Y.29"
+      }
+    },
+    {
+      "check": "check_nc_file catches a deliberate fault: F0",
+      "status": "pass",
+      "detail": [
+        "Tool T1 uses length offset H21",
+        "G1 move with F0"
+      ]
+    },
+    {
+      "check": "check_nc_file catches a deliberate fault: spindle off",
+      "status": "pass",
+      "detail": [
+        "Tool T1 uses length offset H21",
+        "G1 move with the spindle off",
+        "G1 move with the spindle off",
+        "G3 move with the spindle off"
+      ]
+    },
+    {
+      "check": "check_nc_file catches a deliberate fault: wrong H",
+      "status": "pass",
+      "detail": [
+        "Tool T1 uses length offset H61",
+        "Tool T4 uses length offset H44"
+      ]
+    },
+    {
+      "check": "check_nc_file catches a deliberate fault: no M30",
+      "status": "pass",
+      "detail": [
+        "Tool T1 uses length offset H21",
+        "No program end (M30 or M2)"
+      ]
+    },
+    {
+      "check": "check_nc_file catches a deliberate fault: rapid into stock",
+      "status": "pass",
+      "detail": [
+        "Tool T1 uses length offset H21",
+        "Rapid plunge to Z-0.2000, below the stock top 0.0",
+        "Rapid move in XY below the stock top (Z-0.2000 < 0.0)"
+      ]
+    },
+    {
+      "check": "check_nc_file catches a deliberate fault: over travel",
+      "status": "pass",
+      "detail": [
+        "Tool T1 uses length offset H21",
+        "X45.0000 is outside the travel -20.0 .. 20.0",
+        "X45.0000 is outside the travel -20.0 .. 20.0",
+        "X45.0000 is outside the travel -20.0 .. 20.0"
+      ]
+    },
+    {
+      "check": "check_nc_file: the real program has no errors",
+      "status": "pass",
+      "detail": []
+    },
+    {
+      "check": "save_file refuses to replace an existing .mcam without overwrite",
+      "status": "pass",
+      "detail": "Error executing tool save_file: FileExists: '<repo>\\parts\\Test Parts\\05 Edit and Safety\\results\\05 Edit and Safety.mcam' exists; pass overwrite=true to replace it, or use another name"
+    },
+    {
+      "check": "save_file with overwrite replaces it",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "check": "save_file in place (no path)",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "check": "export_file .step written",
+      "status": "pass",
+      "detail": 69220
+    },
+    {
+      "check": "export_file .x_t written",
+      "status": "pass",
+      "detail": 85446
+    },
+    {
+      "check": "export_file .sat written",
+      "status": "pass",
+      "detail": 76258
+    },
+    {
+      "check": "export_file .stl written",
+      "status": "pass",
+      "detail": 55284
+    },
+    {
+      "check": "export_file .dxf written",
+      "status": "pass",
+      "detail": 193490
+    },
+    {
+      "check": "export_file refuses to replace a file without overwrite",
+      "status": "pass",
+      "detail": "Error executing tool export_file: FileExists: '<repo>\\parts\\Test Parts\\05 Edit and Safety\\results\\export\\05 export.step' exists; pass overwrite=true to replace it, or use another name"
+    },
+    {
+      "check": "export_file refuses an unsupported format (.igs) with a message",
+      "status": "pass",
+      "detail": "Error executing tool export_file: Unsupported file type '.igs' for 05 export.igs"
+    },
+    {
+      "check": "screenshot view top",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "check": "screenshot view front",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "check": "screenshot view back",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "check": "screenshot view bottom",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "check": "screenshot view left",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "check": "screenshot view right",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "check": "screenshot view iso",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "check": "screenshot view trimetric",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "check": "screenshot view iso_reverse",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "check": "path policy: save_file outside the allowed folder is refused",
+      "status": "pass",
+      "detail": "Error executing tool save_file: <home>\\AppData\\Local\\Temp\\mcam_policy_probe.mcam is outside the allowed folders (MCAM_MCP_ALLOWED_DIRS): <repo>\\parts\\Test Parts\\05 Edit and Safety\\results"
+    },
+    {
+      "check": "path policy: nothing was written outside",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "check": "path policy: read_nc_file outside the allowed folder is refused",
+      "status": "pass",
+      "detail": "Error executing tool read_nc_file: <repo>\\parts\\Test Parts\\01 Pocket Plate\\01 Pocket Plate.step is outside the allowed folders (MCAM_MCP_ALLOWED_DIRS): <repo>\\parts\\Test Parts\\05 Edit and Safety\\results"
+    },
+    {
+      "check": "path policy: reading inside the allowed folder works",
+      "status": "pass",
+      "detail": "{'path': '<repo>\<server>\\\Test Parts\\\\05 Edit and Safety\<server>\<server>\\\01 Pocket Plate.NC', 'total_lines': 197, 'start_line': 1, 'lines': ['%', 'O0000(01 POCKET PLATE)', '(DATE=DD"
+    },
+    {
+      "check": "path policy: export outside the allowed folder is refused",
+      "status": "pass",
+      "detail": "Error executing tool export_file: <home>\\policy_probe.step is outside the allowed folders (MCAM_MCP_ALLOWED_DIRS): <repo>\\parts\\Test Parts\\05 Edit and Safety\\results"
+    },
+    {
+      "check": "list_library_tools reads the tools of a saved .mcam (22)",
+      "status": "pass",
+      "detail": 22
+    },
+    {
+      "check": "list_library_tools reads a shipped .tooldb tool library (Mill_Inch)",
+      "status": "pass",
+      "detail": "[{'number': 1, 'name': '0 CENTER DRILL', 'type': 'center_drill', 'diameter': 0.125, 'corner_radius': 0.0, 'flute_length': 0.128065, 'shoulder_length': 0.13306500000000002, 'length': 1.2185, 'flutes': 2, 'length_offset': 1, 'diameter_offset': 1, 'rpm': 1000, 'feed': 5.0, 'plunge_feed': 25.0, 'retract"
+    },
+    {
+      "check": "tool library drills read with their point angle",
+      "status": "pass",
+      "detail": "[{'number': 27, 'name': '1/64 DRILL', 'type': 'drill', 'diameter': 0.01563, 'corner_radius': 0.0, 'flute_length': 1.0, 'shoulder_length': 1.5, 'length': 2.0, 'flutes': 2, 'length_offset': 27, 'diameter_offset': 27, 'rpm': 17113, 'feed': 2.738176, 'plunge_feed': 2.738176, 'retract_feed': 2.738176, 'is_drill': True, 'metric': False, 'tip_angle': 118.0}]"
+    },
+    {
+      "check": "a holder library (BT30-in) lists no cutting tools",
+      "status": "pass",
+      "detail": "[]"
+    },
+    {
+      "check": "timelapse video written",
+      "status": "pass",
+      "detail": "<repo>\\parts\\Test Parts\\05 Edit and Safety\\results\\timelapse.gif"
+    }
+  ],
+  "notes": [
+    "Tool types as Mastercam reports them: flat_endmill -> EndMillFlatTool, bull_endmill -> EndMillBullnoseTool, ball_endmill -> EndMillSphericalTool, drill -> DrillTool, spot_drill -> SpotDrillTool, center_drill -> CenterDrillTool, tap_rh -> TapRHTool, tap_lh -> TapLHTool, reamer -> ReamerTool, bore_bar -> BoreTool, counterbore -> CounterBoreTool, countersink -> CounterSinkTool, chamfer_mill -> ChamferMillTool, face_mill -> FaceMillTool, slot_mill -> SlotMillTool, thread_mill -> ThreadMillTool, high_feed_mill -> HighFeedMillTool, engrave -> EngraveTool, taper_mill -> TaperedMillTool, lollipop -> LollipopMillTool, dovetail -> DoveMillTool, radius_mill -> RadiusMillTool",
+    "Drill points are copies, not links: after deleting one of the two drilled circles the drill still reaches X2.25 (both holes)."
+  ]
+}

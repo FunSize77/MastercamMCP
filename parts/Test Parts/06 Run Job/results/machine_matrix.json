@@ -1,0 +1,46 @@
+[
+  {
+    "machine": "VMC-3X-IN",
+    "success": true,
+    "nc": [
+      "01 Pocket Plate.NC"
+    ],
+    "regen_errors": 0,
+    "envelope_ok": true,
+    "nc_errors": 0,
+    "cycle_s": 99.68
+  },
+  {
+    "machine": "VMC-4X-A-IN",
+    "success": true,
+    "nc": [
+      "01 Pocket Plate.NC"
+    ],
+    "regen_errors": 0,
+    "envelope_ok": true,
+    "nc_errors": 0,
+    "cycle_s": 99.68
+  },
+  {
+    "machine": "HMC-4X-B-IN",
+    "success": true,
+    "nc": [
+      "01 Pocket Plate.NC"
+    ],
+    "regen_errors": 0,
+    "envelope_ok": true,
+    "nc_errors": 0,
+    "cycle_s": 99.68
+  },
+  {
+    "machine": "VMC-3X-MM",
+    "success": true,
+    "nc": [
+      "01 Pocket Plate.NC"
+    ],
+    "regen_errors": 0,
+    "envelope_ok": true,
+    "nc_errors": 0,
+    "cycle_s": 99.68
+  }
+]

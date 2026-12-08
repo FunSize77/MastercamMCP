@@ -1,0 +1,32 @@
+{
+  "id": "VMC-4X-A-IN",
+  "name": "4-axis VMC with A rotary (inch)",
+  "kind": "vmc4",
+  "units": "inch",
+  "description": "VMC with a rotary table on the X axis (A), for parts held in a chuck and indexed.",
+  "machine_definition": "{SHARED}/CNC_MACHINES/MILL 4 - AXIS VMC.mcam-mmd",
+  "simulation": "{SHARED}/MachineSimulation/MachSim/2_4AXGEN_VMCTA/2_4AXGEN_VMCTA.xml",
+  "limits": {
+    "max_rpm": 10000,
+    "max_cut_feed_ipm": 400,
+    "rapid_ipm": 1000,
+    "tool_capacity": 24,
+    "max_tool_diameter_in": 3.0,
+    "max_tool_length_in": 10.0,
+    "rotary": {
+      "axis": "A",
+      "continuous": true
+    }
+  },
+  "setup": {
+    "work_offsets_mm": {
+      "G54": [
+        400,
+        0,
+        300
+      ]
+    },
+    "tool_gauge_length_mm": 150,
+    "note": "Program zero on the A axis centerline, 400 mm from the X-axis zero of the simulation machine."
+  }
+}

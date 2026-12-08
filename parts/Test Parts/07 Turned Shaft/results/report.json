@@ -1,0 +1,338 @@
+{
+  "summary": {
+    "title": "07 Turned Shaft",
+    "pass": 24,
+    "FAIL": 0,
+    "known": 0,
+    "seconds": 5.8
+  },
+  "objectives": [
+    "Model a turned part in Mastercam through the MCP: revolve the half profile (drawn in the front plane) about Z.",
+    "Model the drilled hole as its own body and subtract it (boolean_solids remove).",
+    "Chamfer one edge picked from list_solids by its position: the \u00d81.75 corner at Z-2.0 (chamfer_solid).",
+    "Read every face back: the cylinder radii, the 45 degree chamfer cones, the 118 degree drill point, the R.125 fillet (a torus) and which way each shoulder faces.",
+    "Model the bar stock (\u00d82.0, Z+.05 to Z-3.5) as its own solid on a PART STOCK level.",
+    "The model matches the design and an independent reference model: 19 faces, the box, and the volume."
+  ],
+  "checks": [
+    {
+      "check": "new part is in inch",
+      "status": "pass",
+      "detail": "inch"
+    },
+    {
+      "check": "shaft: one new body",
+      "status": "pass",
+      "detail": [
+        28
+      ]
+    },
+    {
+      "check": "drill is a second body",
+      "status": "pass",
+      "detail": [
+        28,
+        74
+      ]
+    },
+    {
+      "check": "one body left after the boolean, the drill reported removed",
+      "status": "pass",
+      "detail": {
+        "bodies": [
+          28
+        ],
+        "removed_bodies": [
+          74
+        ],
+        "result_body": 28
+      }
+    },
+    {
+      "check": "list_solids finds the \u00d81.75 edge at Z-2.0",
+      "status": "pass",
+      "detail": [
+        258
+      ]
+    },
+    {
+      "check": "chamfer adds a 45 degree cone from Z-2.0 to Z-2.03",
+      "status": "pass",
+      "detail": [
+        {
+          "tag": 691,
+          "type": "cone",
+          "axis_point": [
+            0,
+            0,
+            -2.03
+          ],
+          "axis": [
+            0,
+            0,
+            -1
+          ],
+          "radius": 0.875,
+          "half_angle": 45,
+          "edges": [
+            715,
+            707
+          ],
+          "min": [
+            -0.875,
+            -0.874009,
+            -2.03
+          ],
+          "max": [
+            0.875,
+            0.874009,
+            -2
+          ]
+        }
+      ]
+    },
+    {
+      "check": "shaft: 19 faces",
+      "status": "pass",
+      "detail": 19
+    },
+    {
+      "check": "box \u00d81.75 x 2.75 (Z0 = front face)",
+      "status": "pass",
+      "detail": [
+        [
+          -0.875,
+          -0.875,
+          -2.75
+        ],
+        [
+          0.875,
+          0.875,
+          0
+        ]
+      ]
+    },
+    {
+      "check": "cylinders: hole \u00d8.375, \u00d8.6 relief, \u00d8.75, \u00d81.25, \u00d81.55 groove, \u00d81.75 twice",
+      "status": "pass",
+      "detail": [
+        0.1875,
+        0.3,
+        0.375,
+        0.625,
+        0.775,
+        0.875,
+        0.875
+      ]
+    },
+    {
+      "check": "cones: three 45 degree chamfers and the 118 degree drill point",
+      "status": "pass",
+      "detail": [
+        45,
+        45,
+        45,
+        59
+      ]
+    },
+    {
+      "check": "R.125 fillet is a torus, major radius .75 at Z-1.875",
+      "status": "pass",
+      "detail": [
+        {
+          "tag": 283,
+          "type": "torus",
+          "center": [
+            0,
+            0,
+            -1.875
+          ],
+          "axis": [
+            0,
+            0,
+            -1
+          ],
+          "major_radius": 0.75,
+          "minor_radius": 0.125,
+          "edges": [
+            267,
+            276
+          ],
+          "min": [
+            -0.75,
+            -0.749751,
+            -2
+          ],
+          "max": [
+            0.749006,
+            0.749751,
+            -1.875
+          ]
+        }
+      ]
+    },
+    {
+      "check": "flat face at Z0 faces +Z",
+      "status": "pass",
+      "detail": [
+        [
+          0,
+          0,
+          1
+        ]
+      ]
+    },
+    {
+      "check": "flat face at Z-1 faces -Z",
+      "status": "pass",
+      "detail": [
+        [
+          0,
+          0,
+          -1
+        ]
+      ]
+    },
+    {
+      "check": "flat face at Z-1.15 faces +Z",
+      "status": "pass",
+      "detail": [
+        [
+          0,
+          0,
+          1
+        ]
+      ]
+    },
+    {
+      "check": "flat face at Z-2 faces +Z",
+      "status": "pass",
+      "detail": [
+        [
+          0,
+          0,
+          1
+        ]
+      ]
+    },
+    {
+      "check": "flat face at Z-2.3 faces -Z",
+      "status": "pass",
+      "detail": [
+        [
+          0,
+          0,
+          -1
+        ]
+      ]
+    },
+    {
+      "check": "flat face at Z-2.425 faces +Z",
+      "status": "pass",
+      "detail": [
+        [
+          0,
+          0,
+          1
+        ]
+      ]
+    },
+    {
+      "check": "flat face at Z-2.75 faces -Z",
+      "status": "pass",
+      "detail": [
+        [
+          0,
+          0,
+          -1
+        ]
+      ]
+    },
+    {
+      "check": "STL volume vs the design (in^3, facets cut inside round faces)",
+      "status": "pass",
+      "detail": {
+        "actual": 3.1813923227825893,
+        "expected": 3.18625,
+        "tol": 0.00955875
+      }
+    },
+    {
+      "check": "stock is a second body on level 2",
+      "status": "pass",
+      "detail": [
+        [
+          28,
+          1
+        ],
+        [
+          232,
+          2
+        ]
+      ]
+    },
+    {
+      "check": "stock box \u00d82.0, Z-3.5 .. Z+.05",
+      "status": "pass",
+      "detail": [
+        [
+          -1,
+          -1,
+          -3.5
+        ],
+        [
+          1,
+          1,
+          0.05
+        ]
+      ]
+    },
+    {
+      "check": "volume vs the reference model (same tessellation)",
+      "status": "pass",
+      "detail": {
+        "actual": 3.1813923227825893,
+        "expected": 3.1814022602449525,
+        "tol": 0.0015907011301224763
+      }
+    },
+    {
+      "check": "box matches the reference model",
+      "status": "pass",
+      "detail": {
+        "model": [
+          [
+            -0.875,
+            -0.874,
+            -2.75
+          ],
+          [
+            0.875,
+            0.874,
+            0.0
+          ]
+        ],
+        "reference": [
+          [
+            -0.875,
+            -0.874,
+            -2.75
+          ],
+          [
+            0.875,
+            0.874,
+            0.0
+          ]
+        ]
+      }
+    },
+    {
+      "check": "timelapse video written",
+      "status": "pass",
+      "detail": "<repo>\\parts\\Test Parts\\07 Turned Shaft\\results\\timelapse.gif"
+    }
+  ],
+  "notes": [
+    "Lathe stock is not set yet: set_stock covers mill stock only, and the lathe test machine is still to come."
+  ]
+}

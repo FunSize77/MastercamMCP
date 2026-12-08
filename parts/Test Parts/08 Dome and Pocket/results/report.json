@@ -1,0 +1,338 @@
+{
+  "summary": {
+    "title": "08 Dome and Pocket",
+    "pass": 25,
+    "FAIL": 0,
+    "known": 0,
+    "seconds": 7.3
+  },
+  "objectives": [
+    "Model the part in Mastercam through the MCP: a block extruded from a rectangle, a dome revolved onto it as a boss, a pocket cut with a 10 degree draft, and a fillet around the pocket floor (create_geometry, create_solid, fillet_solid).",
+    "Aim each feature from list_solids: the pocket floor is the up-facing flat face at Z-1, filleted by its face tag.",
+    "Read every new face back with its type and size: the R1.06 sphere, the 10 degree drafted walls, the R.125 fillet.",
+    "A profile whose arc misses its line by 4 millionths of an inch is refused with a ProfileGap error that names the gap, and the solid is left as it was.",
+    "Model the stock blank as its own solid on a PART STOCK level and make it the machine group's stock (set_stock entity).",
+    "The model matches the design and an independent reference model: 24 faces, the box, and the volume."
+  ],
+  "checks": [
+    {
+      "check": "new part is in inch",
+      "status": "pass",
+      "detail": "inch"
+    },
+    {
+      "check": "machine VMC-3X-IN available (definition + simulation machine)",
+      "status": "pass",
+      "detail": ""
+    },
+    {
+      "check": "machine group uses MILL DEFAULT.MCAM-MMD",
+      "status": "pass",
+      "detail": [
+        "<shared 2027>\\CNC_MACHINES\\MILL DEFAULT.MCAM-MMD"
+      ]
+    },
+    {
+      "check": "block: one new body with 6 flat faces",
+      "status": "pass",
+      "detail": 6
+    },
+    {
+      "check": "block top faces +Z at Z-.5",
+      "status": "pass",
+      "detail": [
+        {
+          "tag": 105,
+          "type": "plane",
+          "normal": [
+            0,
+            0,
+            1
+          ],
+          "edges": [
+            101,
+            96,
+            90,
+            83
+          ],
+          "min": [
+            -2,
+            -1.5,
+            -0.5
+          ],
+          "max": [
+            2,
+            1.5,
+            -0.5
+          ]
+        }
+      ]
+    },
+    {
+      "check": "rounded end angle: ProfileGap error names the gap",
+      "status": "pass",
+      "detail": "Error executing tool create_solid: ProfileGap: Mastercam could not build 'DOME ROUNDED': the profile's curves miss each other by up to 3.85E-06 (they chain within tolerance, but a solid needs them to meet exactly). Compute end angles and points instead of rounding them. | Mastercam said: [Error Proc"
+    },
+    {
+      "check": "after the refused boss the block still has 6 faces",
+      "status": "pass",
+      "detail": [
+        [
+          84,
+          6
+        ]
+      ]
+    },
+    {
+      "check": "dome adds one sphere face, still one body",
+      "status": "pass",
+      "detail": {
+        "bodies": [
+          84
+        ],
+        "faces": 7,
+        "new": [
+          "sphere"
+        ]
+      }
+    },
+    {
+      "check": "sphere radius",
+      "status": "pass",
+      "detail": {
+        "actual": 1.06,
+        "expected": 1.06,
+        "tol": 1e-05
+      }
+    },
+    {
+      "check": "sphere centre (-1, 0, -1.06)",
+      "status": "pass",
+      "detail": [
+        -1,
+        0,
+        -1.06
+      ]
+    },
+    {
+      "check": "4 drafted walls tilted 10 degrees (normal z = sin 10)",
+      "status": "pass",
+      "detail": [
+        [
+          0,
+          0.984808,
+          0.173648
+        ],
+        [
+          -0.984808,
+          0,
+          0.173648
+        ],
+        [
+          0,
+          -0.984808,
+          0.173648
+        ],
+        [
+          0.984808,
+          0,
+          0.173648
+        ]
+      ]
+    },
+    {
+      "check": "4 corner cones with a 10 degree half angle",
+      "status": "pass",
+      "detail": [
+        10,
+        10,
+        10,
+        10
+      ]
+    },
+    {
+      "check": "list_solids normal=+Z finds the block top (Z-.5) and the pocket floor (Z-1)",
+      "status": "pass",
+      "detail": [
+        -1,
+        -0.5
+      ]
+    },
+    {
+      "check": "pocket floor is 1.25 x 1.0 at (1, 0)",
+      "status": "pass",
+      "detail": [
+        [
+          0.375,
+          -0.5,
+          -1
+        ],
+        [
+          1.625,
+          0.5,
+          -1
+        ]
+      ]
+    },
+    {
+      "check": "fillet: 4 straight R.125 sides and 4 corner tori",
+      "status": "pass",
+      "detail": {
+        "cylinders": [
+          0.125,
+          0.125,
+          0.125,
+          0.125
+        ],
+        "tori": [
+          0.125,
+          0.125,
+          0.125,
+          0.125
+        ]
+      }
+    },
+    {
+      "check": "part: 24 faces",
+      "status": "pass",
+      "detail": 24
+    },
+    {
+      "check": "part box -2,-1.5,-1.5 .. 2,1.5,0 (Z0 = dome top)",
+      "status": "pass",
+      "detail": [
+        [
+          -2,
+          -1.5,
+          -1.5
+        ],
+        [
+          2,
+          1.5,
+          0
+        ]
+      ]
+    },
+    {
+      "check": "every face has a known type",
+      "status": "pass",
+      "detail": [
+        "cone",
+        "cylinder",
+        "plane",
+        "sphere",
+        "torus"
+      ]
+    },
+    {
+      "check": "STL volume vs the design (in^3, facets cut inside round faces)",
+      "status": "pass",
+      "detail": {
+        "actual": 12.01740197755314,
+        "expected": 12.01845,
+        "tol": 0.01201845
+      }
+    },
+    {
+      "check": "stock is a second body on level 2",
+      "status": "pass",
+      "detail": [
+        [
+          84,
+          1
+        ],
+        [
+          406,
+          2
+        ]
+      ]
+    },
+    {
+      "check": "stock box",
+      "status": "pass",
+      "detail": [
+        [
+          -2.125,
+          -1.625,
+          -1.5
+        ],
+        [
+          2.125,
+          1.625,
+          0.05
+        ]
+      ]
+    },
+    {
+      "check": "machine group stock is the stock solid",
+      "status": "pass",
+      "detail": {
+        "group_id": 1,
+        "stock": {
+          "shape": "SolidOrMesh",
+          "size": [
+            4.25,
+            3.25,
+            1.550000000745058
+          ],
+          "origin": [
+            0,
+            0,
+            0
+          ],
+          "origin_location": "Top_Center",
+          "plane": "Top",
+          "displayed": true,
+          "entity_id": 406,
+          "entity_exists": true,
+          "entity_level": 2
+        }
+      }
+    },
+    {
+      "check": "volume vs the reference model (same tessellation)",
+      "status": "pass",
+      "detail": {
+        "actual": 12.01740197755314,
+        "expected": 12.018370822574768,
+        "tol": 0.006009185411287385
+      }
+    },
+    {
+      "check": "box matches the reference model",
+      "status": "pass",
+      "detail": {
+        "model": [
+          [
+            -2.0,
+            -1.5,
+            -1.5
+          ],
+          [
+            2.0,
+            1.5,
+            0.0
+          ]
+        ],
+        "reference": [
+          [
+            -2.0,
+            -1.5,
+            -1.5
+          ],
+          [
+            2.0,
+            1.5,
+            0.0
+          ]
+        ]
+      }
+    },
+    {
+      "check": "timelapse video written",
+      "status": "pass",
+      "detail": "<repo>\\parts\\Test Parts\\08 Dome and Pocket\\results\\timelapse.gif"
+    }
+  ],
+  "notes": []
+}

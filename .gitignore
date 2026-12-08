@@ -18,6 +18,7 @@ plugin/**/obj/
 !/parts/Test Machines/
 # Mastercam job files and bulky scratch output of the live tests stay local
 /parts/Test Parts/**/*.mcam
+!/parts/Test Parts/**/template/*.mcam
 /parts/Test Parts/**/*.npy
 /parts/Test Parts/**/results/frames/
 /parts/Test Parts/**/results/export/
