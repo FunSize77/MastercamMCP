@@ -205,7 +205,8 @@ Notes for agents and integrators (the `knowledge` tool serves these and more to 
 ## Development
 
 ```powershell
-python -m pytest              # protocol, server and workflow tests against a fake bridge (no Mastercam needed)
+python -m pytest              # tests/unit: protocol, server and workflow tests against a fake bridge (no Mastercam needed)
+python tests\live\parts\run_tests.py 01   # tests/live: example parts against a running Mastercam (see tests/live/parts)
 dotnet build plugin\McamMcp -c Release
 ```
 

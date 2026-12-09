@@ -29,4 +29,4 @@ packages = ["mastercam_mcp", "mastercam_mcp.knowledge"]
 "mastercam_mcp.knowledge" = ["*.md"]
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests/unit"]

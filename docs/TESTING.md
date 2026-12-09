@@ -100,7 +100,7 @@ configuration if you added one (the installer left a `.bak-<time>` copy of each 
 
 ## 6. Live test parts (for developers)
 
-`parts/Test Parts` in the repository holds example parts that drive a running Mastercam through the MCP and check
+`tests/live/parts` in the repository holds example parts that drive a running Mastercam through the MCP and check
 the results independently:
 
 * 01–06 program mill parts: posted NC checked by a Z-map against the design, machine limits, edits, `run_job`.
@@ -110,9 +110,9 @@ the results independently:
 With Mastercam open and the add-in loaded:
 
 ```
-python "parts/Test Parts/run_tests.py"            # every part
-python "parts/Test Parts/run_tests.py" 07 08      # some parts
+python "tests/live/parts/run_tests.py"            # every part
+python "tests/live/parts/run_tests.py" 07 08      # some parts
 ```
 
-Each part writes `results/` (a report, every tool call, screenshots). `parts/Test Parts/RESULTS.md` has the last
+Each part writes `results/` (a report, every tool call, screenshots). `tests/live/parts/RESULTS.md` has the last
 run of each part.
