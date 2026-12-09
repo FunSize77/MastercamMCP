@@ -121,17 +121,17 @@ Plus `knowledge` (curated guides and an API cookbook) so agents reason from how 
 |---|---|---|
 | List/inspect operations (type, tool, feeds, dirty/locked, NCI) | API | ✅ |
 | Import from operation libraries (`Mill_Inch.mcam-operations` etc.); list library contents | API | ✅ |
-| Update basic params (name, feeds, speeds, lock), delete, regenerate, cycle time | API | ✅ |
+| Update basic params (name, feeds, speeds, lock), delete, regenerate, cycle time | API; regenerate with Mastercam's own command (rest material included) | ✅ (3D high-speed and lathe ops: read-only, see below) |
 | **Create 2D**: facing, contour (2D/chamfer/ramp/remachining), pocket (std/facing/island/open/remachining), drill (drill/peck/chip-break/tap/bore cycles), circle mill, helix bore, thread mill, slot mill, engrave | API op classes (`ContourOperation`, `PocketOperation`, `FacingOperation`, `DrillOperation` + `DrillPoint`, ...), chaining via `ChainManager.ChainGeometry/ChainAll` | ✅ face/contour/pocket/drill/circle mill/helix bore; thread, slot, engrave 🔜 |
 | Linking (clearance/retract/feed plane/top of stock/depth, abs/inc), depth cuts, multi-passes, lead in/out, cutter comp, stock to leave, tabs | API param structs (`LinkingParams`, `ContourDepthCutsParams`, `CutterCompParams`, ...) | ✅ linking, depth cuts, cutter comp, stock to leave; rest via parameter set |
 | Dynamic Mill / Dynamic Contour / Area Mill / Peel Mill / Blend / Model Chamfer | Ribbon + dialog; ops library templates | 🔜 |
 | **Generic parameter access**: get/set any operation parameter by path (reflective param tree), copy params between ops | API reflection | ✅ get/set; copy 🔜 |
-| 3D: Optirough, Area Roughing, Waterline, Raster, Scallop, Spiral, Pencil, Flowline, Hybrid, Equal Scallop... | Ribbon + dialog / op templates | 🗺 |
+| 3D: Optirough, Area Roughing, Waterline, Raster, Scallop, Spiral, Pencil, Flowline, Hybrid, Equal Scallop... | Ribbon + dialog / op templates | ✅ list, read parameters, regenerate (rest material), post, cycle time for ops built in Mastercam (read-only: the API's generic class loses their settings on save); create 🗺 |
 | Multiaxis: Unified, Swarf, Flow, Curve, Rotary, Multiaxis Pocketing, Deburr, Port/Blade Expert, Convert to 5-axis | Ribbon + dialog / templates | 🗺 |
 | **ATP — Automatic Toolpathing** (Machine tab): run on current file with strategy templates | Ribbon `ATPCurrentFile` + options | 🔜 |
 | Toolpath utilities: transform (pattern/rotate/mirror with work offsets), trim, editor, nesting, multiaxis linking | `TransformOperation`, ribbon | 🗺 |
 | Reorder / copy / move operations between groups; batch flags; post-on/off | `OperationsManager.Move/Copy` (between groups: copy + delete, the API move does nothing) | ✅ `move_operations`, `copy_operations` / 🔜 flags |
-| Lathe: face, rough, finish, groove, thread, drill, cutoff, Prime Turning, Dynamic rough; stock/chuck/tailstock | API lathe param structs + ribbon | 🗺 |
+| Lathe: face, rough, finish, groove, thread, drill, cutoff, Prime Turning, Dynamic rough; stock/chuck/tailstock | `OpData` (no API lathe op class) + ribbon | ✅ list, regenerate, post, cycle time for ops built in Mastercam (1.2, read-only); create 🗺 |
 | Mill-Turn, Router (block drill, nesting), Wire EDM (contour, 4-axis, power libraries) | API + ribbon | 🗺 |
 
 ## 9. Verification & simulation

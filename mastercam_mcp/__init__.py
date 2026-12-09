@@ -8,4 +8,4 @@ Two halves:
   plus higher-level workflows (``run_job``, setup sheets, launching Mastercam).
 """
 
-__version__ = "1.1.0"
+__version__ = "1.2.0"
