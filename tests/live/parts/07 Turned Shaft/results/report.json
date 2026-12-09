@@ -4,7 +4,7 @@
     "pass": 53,
     "FAIL": 0,
     "known": 2,
-    "seconds": 12.7
+    "seconds": 11.4
   },
   "objectives": [
     "Model a turned part in Mastercam through the MCP: revolve the half profile (drawn in the front plane) about Z.",
@@ -412,7 +412,7 @@
       "detail": {
         "files": [
           {
-            "path": "<repo>\\parts\\Test Parts\\07 Turned Shaft\\results\\nc_template\\07 Turned Shaft.NC",
+            "path": "<repo>\\tests\\live\\parts\\07 Turned Shaft\\results\\nc_template\\07 Turned Shaft.NC",
             "bytes": 3256
           }
         ],
@@ -437,7 +437,7 @@
         "also_regenerated": [],
         "errors": [],
         "still_dirty": [],
-        "seconds": 1.0
+        "seconds": 0.9
       }
     },
     {
@@ -470,7 +470,7 @@
       "detail": {
         "files": [
           {
-            "path": "<repo>\\parts\\Test Parts\\07 Turned Shaft\\results\\nc\\07 Turned Shaft.NC",
+            "path": "<repo>\\tests\\live\\parts\\07 Turned Shaft\\results\\nc\\07 Turned Shaft.NC",
             "bytes": 3247
           }
         ],
@@ -723,7 +723,7 @@
       "detail": {
         "files": [
           {
-            "path": "<repo>\\parts\\Test Parts\\07 Turned Shaft\\results\\nc_subset\\07 Turned Shaft.NC",
+            "path": "<repo>\\tests\\live\\parts\\07 Turned Shaft\\results\\nc_subset\\07 Turned Shaft.NC",
             "bytes": 1763
           }
         ],
@@ -743,7 +743,7 @@
     {
       "check": "timelapse video written",
       "status": "pass",
-      "detail": "<repo>\\parts\\Test Parts\\07 Turned Shaft\\results\\timelapse.gif"
+      "detail": "<repo>\\tests\\live\\parts\\07 Turned Shaft\\results\\timelapse.gif"
     }
   ],
   "notes": [

@@ -4,7 +4,7 @@
     "pass": 52,
     "FAIL": 0,
     "known": 4,
-    "seconds": 83.1
+    "seconds": 85.0
   },
   "objectives": [
     "Model the part in Mastercam through the MCP: a block extruded from a rectangle, a dome revolved onto it as a boss, a pocket cut with a 10 degree draft, and a fillet around the pocket floor (create_geometry, create_solid, fillet_solid).",
@@ -442,7 +442,7 @@
         "also_regenerated": [],
         "errors": [],
         "still_dirty": [],
-        "seconds": 12.3
+        "seconds": 12.0
       }
     },
     {
@@ -597,7 +597,7 @@
       "check": "HTML setup sheet written",
       "status": "pass",
       "detail": {
-        "path": "<repo>\\parts\\Test Parts\\08 Dome and Pocket\\results\\setup_sheet.html",
+        "path": "<repo>\\tests\\live\\parts\\08 Dome and Pocket\\results\\setup_sheet.html",
         "operations": 6,
         "tools": 2,
         "estimated_cycle_seconds": 2264.74
@@ -668,7 +668,7 @@
     {
       "check": "timelapse video written",
       "status": "pass",
-      "detail": "<repo>\\parts\\Test Parts\\08 Dome and Pocket\\results\\timelapse.gif"
+      "detail": "<repo>\\tests\\live\\parts\\08 Dome and Pocket\\results\\timelapse.gif"
     }
   ],
   "notes": []

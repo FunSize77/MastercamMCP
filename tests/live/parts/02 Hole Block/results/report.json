@@ -4,7 +4,7 @@
     "pass": 64,
     "FAIL": 0,
     "known": 1,
-    "seconds": 16.1
+    "seconds": 17.8
   },
   "objectives": [
     "Every create_drill cycle posts the right canned cycle: drill+dwell G82, peck G83, chip_break G73, tap G84, LH tap G74, bore1 G85, bore2 G86, misc1/misc2.",
@@ -544,7 +544,7 @@
       "check": "HTML setup sheet written",
       "status": "pass",
       "detail": {
-        "path": "<repo>\\parts\\Test Parts\\02 Hole Block\\results\\setup_sheet.html",
+        "path": "<repo>\\tests\\live\\parts\\02 Hole Block\\results\\setup_sheet.html",
         "operations": 16,
         "tools": 11,
         "estimated_cycle_seconds": 465.47
@@ -738,7 +738,7 @@
     {
       "check": "timelapse video written",
       "status": "pass",
-      "detail": "<repo>\\parts\\Test Parts\\02 Hole Block\\results\\timelapse.gif"
+      "detail": "<repo>\\tests\\live\\parts\\02 Hole Block\\results\\timelapse.gif"
     }
   ],
   "notes": [

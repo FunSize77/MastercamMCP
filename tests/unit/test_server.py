@@ -453,6 +453,23 @@ def test_editing_a_2d_operation_regenerates_in_the_call_and_3d_ones_are_refused(
     assert "regenerate_operations" not in [c for c, _ in fake.calls]
 
 
+def test_regenerate_reports_a_failed_2d_operation_at_once_and_stops_waiting_after_a_failure_box(fake):
+    # A contour whose chain was deleted: the add-in's direct regenerate fails it in the call; nothing waits for it.
+    fake.ops = [
+        {"id": 1, "name": "FACE", "dirty": False, "type": "Facing"},
+        {"id": 2, "name": "RING CONTOUR", "dirty": False, "type": "Contour", "broken": True},
+    ]
+    r = workflows.regenerate(fake, [2], stall=900, poll=0)
+    assert r["regenerated"] == [] and r["still_dirty"] == [2] and r["errors"][0]["id"] == 2
+    assert [c for c, _ in fake.calls].count("operation_status") == 1  # only the final 'finish' call
+
+    # A 3D operation Mastercam fails in the background: once its failure box is in, a short quiet spell ends the wait.
+    fake.ops = [{"id": 1, "name": "FINISH DOME", "dirty": False, "type": "HighSpeed3D", "broken": True}]
+    r = workflows.regenerate(fake, [1], stall=900, failed_stall=0, poll=0)
+    assert r["still_dirty"] == [1] and r["seconds"] < 60
+    assert [m["text"] for m in r["mastercam_messages"]] == ["Toolpath regeneration failed: FINISH DOME"]
+
+
 def test_regenerate_waits_for_rest_material_operations_their_sources_make_dirty(fake):
     # 08's layout: FINISH DOME and FINISH POCKET use the roughing ops as rest-material sources.
     def ops():

@@ -221,10 +221,33 @@ namespace McamMcp.Commands
                 if (!onlyDirty) d.Dirty = true;
                 if (IsDirty(id)) pending.Add(id);
             }
+            // Mastercam's command does not say when an operation fails (it shows a box and leaves it dirty), so a caller
+            // waiting for it to come clean waits for nothing. The 2D types regenerate safely and synchronously here, and
+            // say so when they fail (e.g. their geometry was deleted). Only up to the first dirty operation that needs
+            // Mastercam's command, so rest-material stock is still built in order.
+            var errors = new List<Result>();
+            var failed = new HashSet<int>();
+            foreach (var id in all)
+            {
+                if (locked.Contains(id) || !IsDirty(id)) continue;
+                var op = SearchManager.GetOperation(id);
+                if (op is null || !DirectRegenSafe(op)) break;
+                if (op.Locked) continue;
+                string? why = null;
+                bool ok;
+                try { ok = op.Regenerate(); }
+                catch (Exception ex) { ok = false; why = ex.Message; }
+                UiThread.Pump();
+                if (ok && !IsDirty(id)) continue;
+                failed.Add(id);
+                errors.Add(new Result { ["id"] = id, ["name"] = op.Name, ["error"] = why ?? "Mastercam could not regenerate it (its geometry may be missing or changed)" });
+            }
+            if (failed.Count > 0) OperationsManager.RefreshOperationsManager(true);
+            bool Waiting(int id) => !locked.Contains(id) && !failed.Contains(id) && IsDirty(id);
             // One pass of Mastercam's command rebuilds only what is dirty when it starts. Rebuilding a source operation
             // dirties the rest-material operations after it partway through, and that pass leaves them (an empty or
             // wrong toolpath). So mark the 3D operations after the first one being regenerated now, and one pass does all.
-            var sources = all.Select((id, i) => (id, i)).Where(t => pending.Contains(t.id) || (!locked.Contains(t.id) && IsDirty(t.id))).ToList();
+            var sources = all.Select((id, i) => (id, i)).Where(t => Waiting(t.id)).ToList();
             if (sources.Count > 0)
             {
                 int first = sources.Min(t => t.i);
@@ -235,13 +258,14 @@ namespace McamMcp.Commands
                         if (Data(id) is { } ld) ld.Dirty = true;
                     }
             }
-            var also = all.Where(id => !pending.Contains(id) && !locked.Contains(id) && IsDirty(id)).ToList();
-            bool work = pending.Count + also.Count > 0;
+            var also = all.Where(id => !pending.Contains(id) && Waiting(id)).ToList();
+            bool work = all.Any(Waiting);
             // The command checks each operation's sources against the selection: with a dirty source left unselected it
-            // fails the rest-material operation ("Source operation requires regeneration"). Select exactly the dirty ones.
+            // fails the rest-material operation ("Source operation requires regeneration"). Select exactly the dirty ones
+            // still to do (not the ones that failed above: the command would only fail them again).
             if (work)
                 foreach (var id in all)
-                    if (Data(id) is { } sd && !sd.Locked) sd.Selected = IsDirty(id);
+                    if (Data(id) is { } sd && !sd.Locked) sd.Selected = Waiting(id);
             // The regenerate finishes after this call returns, so a "regeneration failed" box would otherwise sit
             // unanswered (and unreported) until a person clicks it. operation_status reports what this watcher saw.
             if (work) DialogWatcher.StartBackground(TimeSpan.FromMinutes(60));
@@ -251,6 +275,8 @@ namespace McamMcp.Commands
                 ["started"] = started,
                 ["pending"] = pending,
                 ["also_regenerating"] = also,
+                ["failed"] = failed.ToList(),
+                ["errors"] = errors,
                 ["locked_skipped"] = locked,
                 ["not_found"] = notFound,
             };

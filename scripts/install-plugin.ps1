@@ -43,6 +43,10 @@ function Test-Admin {
         [Security.Principal.WindowsBuiltInRole]::Administrator)
 }
 
+# The elevated copy runs in the same PowerShell as this script: PowerShell 7 (pwsh) when started from it, Windows
+# PowerShell 5.1 (powershell.exe, always present on Windows) otherwise.
+$shellExe = if ($PSVersionTable.PSEdition -eq 'Core' -and (Get-Command pwsh -ErrorAction SilentlyContinue)) { 'pwsh.exe' } else { 'powershell.exe' }
+
 function Join-Args([string[]]$items) {
     # Start-Process joins -ArgumentList with spaces and does not quote, so quote anything with a space.
     ($items | ForEach-Object { if ($_ -match '\s') { '"' + $_ + '"' } else { $_ } }) -join ' '
@@ -68,7 +72,7 @@ if (Get-Process Mastercam -ErrorAction SilentlyContinue) {
 
 if ($Uninstall) {
     if (-not (Test-Admin)) {
-        Start-Process powershell.exe -Verb RunAs -Wait -ArgumentList (Join-Args @('-NoProfile','-ExecutionPolicy','Bypass','-File', $PSCommandPath, '-Uninstall', '-FilesOnly', '-MastercamDir', $MastercamDir))
+        Start-Process $shellExe -Verb RunAs -Wait -ArgumentList (Join-Args @('-NoProfile','-ExecutionPolicy','Bypass','-File', $PSCommandPath, '-Uninstall', '-FilesOnly', '-MastercamDir', $MastercamDir))
     } else {
         Remove-Item $ftDest -ErrorAction SilentlyContinue
         Remove-Item $hookDir -Recurse -ErrorAction SilentlyContinue
@@ -99,7 +103,7 @@ if (Test-Admin) {
     Write-Host "Installed: $ftDest"
 } else {
     Write-Host "Copying into $MastercamDir needs administrator rights; approve the UAC prompt..."
-    $p = Start-Process powershell.exe -Verb RunAs -Wait -PassThru -ArgumentList (Join-Args @('-NoProfile','-ExecutionPolicy','Bypass','-File', $PSCommandPath, '-NoBuild', '-AddinDir', $outDir, '-MastercamDir', $MastercamDir))
+    $p = Start-Process $shellExe -Verb RunAs -Wait -PassThru -ArgumentList (Join-Args @('-NoProfile','-ExecutionPolicy','Bypass','-File', $PSCommandPath, '-NoBuild', '-AddinDir', $outDir, '-MastercamDir', $MastercamDir))
     $built = (Get-FileHash (Join-Path $outDir 'McamMcp.dll')).Hash
     $installed = if (Test-Path $dllDest) { (Get-FileHash $dllDest).Hash } else { '' }
     if ($p.ExitCode -ne 0 -or $built -ne $installed) {

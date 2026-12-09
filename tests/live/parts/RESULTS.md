@@ -1,6 +1,7 @@
 # Live test results
 
-Last valid run of each part on Mastercam 2027 Update 1: 01–06 together on 2026-12-01 09:16, 07 and 08 on 2026-12-09. Details in each part's `results/REPORT.md` and `results/verification.html`.
+Last valid run of each part on Mastercam 2027 Update 1: all eight together on 2026-12-09 08:57 (1.2.0 plus the 2D
+regenerate fix below). Details in each part's `results/REPORT.md` and `results/verification.html`.
 
 | Part | Machine | Passed | Failed | Known limits | Failures are |
 |---|---|---|---|---|---|
@@ -86,6 +87,16 @@ sharp corner between the dome and the flat top. That comes from the design, not 
 T2's approach before the dome top) passes about .011 through the uncut dome top in the Z-map; check it in simulation.
 Given the stock top, `check_nc_file` reports the 3D ops' rapids as plunges below it (157 on 08). It knows only the
 stock box: they go beside the block or down to levels already cut. The Z-map checks every rapid against the stock left.
+
+## 01–08 on 1.2.0 (2026-12-09)
+
+All eight parts pass: 408 checks, 0 failures, 14 known limits, under 5 minutes.
+
+Found on the way: on the 1.2.0 release, 05 waited 15 minutes at one step. It deletes the chain under a contour and
+regenerates. Mastercam's regenerate command does not say when an operation fails (it shows a box and leaves the op
+dirty), so the server waited out its 900 s timeout before reporting it. Fixed: the add-in regenerates 2D operations
+itself again (up to the first dirty 3D or lathe operation, so rest stock is built in order) and reports a failed one at
+once; the server does not wait for those, and stops waiting 60 s after a failure box for the rest. 05 now takes 14 s.
 
 ## 07 and 08 toolpaths (2026-12-09)
 

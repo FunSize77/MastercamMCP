@@ -35,6 +35,10 @@ Facts measured live on Mastercam 2027 Update 1 that the structured tools work ar
   operations that use it, and that pass leaves them; with a dirty source left unselected it fails them ("Source operation
   requires regeneration"). So `regenerate_operations` also marks dirty the 3D operations after the first dirty one,
   selects exactly the dirty operations, and the server waits on every operation in the file.
+* Mastercam's command does not report a failed operation: it shows a box and leaves the operation dirty. So
+  `regenerate_operations` regenerates dirty 2D operations itself first (up to the first dirty 3D or lathe operation)
+  and returns their failures at once in `errors`/`still_dirty`; for the rest the server stops waiting 60 s after a
+  failure box (`mastercam_messages`).
 * The API has no class for 3D high-speed operations (OptiRough, OptiRest...) and hands them out as the generic
   `ChainBasedOperation`. Committing one, even unchanged, loses its own settings: an OptiRest op regenerated as a different
   toolpath and the rest op after it came out almost empty. They are read-only (`api_access: read-only`):

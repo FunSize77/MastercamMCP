@@ -4,7 +4,7 @@
     "pass": 33,
     "FAIL": 0,
     "known": 1,
-    "seconds": 14.9
+    "seconds": 16.5
   },
   "objectives": [
     "A metric job end to end: the part is metric (new_file units=metric, then the mm STEP), the machine is the metric HMC, tools, feeds and NC are in mm.",
@@ -133,7 +133,7 @@
       "check": "tools in mm (8 / 10 / 6.8 / 8 / 4)",
       "status": "pass",
       "detail": {
-        "4": [
+        "1": [
           8,
           true
         ],
@@ -141,15 +141,15 @@
           10,
           true
         ],
-        "5": [
-          4,
-          true
-        ],
         "3": [
           6.8,
           true
         ],
-        "1": [
+        "5": [
+          4,
+          true
+        ],
+        "4": [
           8,
           true
         ]
@@ -273,7 +273,7 @@
       "check": "HTML setup sheet written",
       "status": "pass",
       "detail": {
-        "path": "<repo>\\parts\\Test Parts\\04 Spiral Gear\\results\\setup_sheet.html",
+        "path": "<repo>\\tests\\live\\parts\\04 Spiral Gear\\results\\setup_sheet.html",
         "operations": 4,
         "tools": 5,
         "estimated_cycle_seconds": 263.3
@@ -358,7 +358,7 @@
     {
       "check": "timelapse video written",
       "status": "pass",
-      "detail": "<repo>\\parts\\Test Parts\\04 Spiral Gear\\results\\timelapse.gif"
+      "detail": "<repo>\\tests\\live\\parts\\04 Spiral Gear\\results\\timelapse.gif"
     }
   ],
   "notes": [

@@ -78,7 +78,25 @@ class FakeMastercam:
     def cmd_regenerate_operations(self, ids=None, only_dirty=False):
         # Like Mastercam's own command: starts, and the operations come clean while the caller polls operation_status.
         pending = [o["id"] for o in self.ops if (ids is None or o["id"] in ids) and (o["dirty"] or not only_dirty)]
-        sources = [i for i, o in enumerate(self.ops) if o["id"] in pending or o["dirty"]]
+        for o in self.ops:
+            if o["id"] in pending:
+                o["dirty"] = True
+        # Like the add-in: 2D operations (before the first dirty 3D one) regenerate in the call and fail at once.
+        failed, errors = [], []
+        for o in self.ops:
+            if not o["dirty"]:
+                continue
+            if o.get("type") in (None, "HighSpeed3D"):
+                break
+            if o.get("broken"):
+                failed.append(o["id"])
+                errors.append({"id": o["id"], "name": o["name"], "error": "Mastercam could not regenerate it"})
+            else:
+                o["dirty"] = False
+                for d in self.ops:  # Mastercam dirties the rest-material operations that use it
+                    if o["id"] in d.get("rest_of", []):
+                        d["dirty"] = True
+        sources = [i for i, o in enumerate(self.ops) if o["dirty"] and o["id"] not in failed]
         if sources and not self.regen_misses_dependents:
             # Like the add-in: the 3D operations after the first dirty one go in the same pass.
             first = min(sources)
@@ -86,8 +104,9 @@ class FakeMastercam:
                 if o.get("type") == "HighSpeed3D":
                     o["dirty"] = True
         for op in self.ops:
-            op["regenerating"] = op["dirty"] or op["id"] in pending
-        return {"started": True, "pending": pending, "also_regenerating": [o["id"] for o in self.ops if o["dirty"] and o["id"] not in pending],
+            op["regenerating"] = op["dirty"] and op["id"] not in failed
+        return {"started": True, "pending": pending, "failed": failed, "errors": errors,
+                "also_regenerating": [o["id"] for o in self.ops if o["dirty"] and o["id"] not in pending and o["id"] not in failed],
                 "locked_skipped": [], "not_found": []}
 
     def cmd_set_operation_parameters(self, id, parameters):

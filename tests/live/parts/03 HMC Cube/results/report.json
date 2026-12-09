@@ -4,7 +4,7 @@
     "pass": 46,
     "FAIL": 0,
     "known": 2,
-    "seconds": 15.8
+    "seconds": 18.5
   },
   "objectives": [
     "create_plane for each face of a 3 in cube on a horizontal machine: origin at the face center (Z0 on the face), work offset G54 front, G55 right, G56 back, G57 left; update_plane renumbers an offset and list_planes reads it back.",
@@ -473,7 +473,7 @@
       "check": "HTML setup sheet written",
       "status": "pass",
       "detail": {
-        "path": "<repo>\\parts\\Test Parts\\03 HMC Cube\\results\\setup_sheet.html",
+        "path": "<repo>\\tests\\live\\parts\\03 HMC Cube\\results\\setup_sheet.html",
         "operations": 6,
         "tools": 5,
         "estimated_cycle_seconds": 283.16
@@ -579,7 +579,7 @@
     {
       "check": "timelapse video written",
       "status": "pass",
-      "detail": "<repo>\\parts\\Test Parts\\03 HMC Cube\\results\\timelapse.gif"
+      "detail": "<repo>\\tests\\live\\parts\\03 HMC Cube\\results\\timelapse.gif"
     }
   ],
   "notes": []

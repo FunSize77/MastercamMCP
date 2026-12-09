@@ -4,7 +4,7 @@
     "pass": 46,
     "FAIL": 0,
     "known": 2,
-    "seconds": 24.4
+    "seconds": 26.4
   },
   "objectives": [
     "Build a reusable operation template (machine, tools, facing, pocket, drill) and save it as a .mcam.",
@@ -242,8 +242,8 @@
       "check": "VMC-3X-IN: .mcam and setup sheet written",
       "status": "pass",
       "detail": {
-        "mcam": "<repo>\\parts\\Test Parts\\06 Run Job\\results\\job_VMC-3X-IN\\06_VMC-3X-IN.mcam",
-        "setup_sheet": "<repo>\\parts\\Test Parts\\06 Run Job\\results\\job_VMC-3X-IN\\06_VMC-3X-IN_setup.html"
+        "mcam": "<repo>\\tests\\live\\parts\\06 Run Job\\results\\job_VMC-3X-IN\\06_VMC-3X-IN.mcam",
+        "setup_sheet": "<repo>\\tests\\live\\parts\\06 Run Job\\results\\job_VMC-3X-IN\\06_VMC-3X-IN_setup.html"
       }
     },
     {
@@ -287,8 +287,8 @@
       "check": "VMC-4X-A-IN: .mcam and setup sheet written",
       "status": "pass",
       "detail": {
-        "mcam": "<repo>\\parts\\Test Parts\\06 Run Job\\results\\job_VMC-4X-A-IN\\06_VMC-4X-A-IN.mcam",
-        "setup_sheet": "<repo>\\parts\\Test Parts\\06 Run Job\\results\\job_VMC-4X-A-IN\\06_VMC-4X-A-IN_setup.html"
+        "mcam": "<repo>\\tests\\live\\parts\\06 Run Job\\results\\job_VMC-4X-A-IN\\06_VMC-4X-A-IN.mcam",
+        "setup_sheet": "<repo>\\tests\\live\\parts\\06 Run Job\\results\\job_VMC-4X-A-IN\\06_VMC-4X-A-IN_setup.html"
       }
     },
     {
@@ -343,8 +343,8 @@
       "check": "HMC-4X-B-IN: .mcam and setup sheet written",
       "status": "pass",
       "detail": {
-        "mcam": "<repo>\\parts\\Test Parts\\06 Run Job\\results\\job_HMC-4X-B-IN\\06_HMC-4X-B-IN.mcam",
-        "setup_sheet": "<repo>\\parts\\Test Parts\\06 Run Job\\results\\job_HMC-4X-B-IN\\06_HMC-4X-B-IN_setup.html"
+        "mcam": "<repo>\\tests\\live\\parts\\06 Run Job\\results\\job_HMC-4X-B-IN\\06_HMC-4X-B-IN.mcam",
+        "setup_sheet": "<repo>\\tests\\live\\parts\\06 Run Job\\results\\job_HMC-4X-B-IN\\06_HMC-4X-B-IN_setup.html"
       }
     },
     {
@@ -389,14 +389,14 @@
       "check": "VMC-3X-MM: .mcam and setup sheet written",
       "status": "pass",
       "detail": {
-        "mcam": "<repo>\\parts\\Test Parts\\06 Run Job\\results\\job_VMC-3X-MM\\06_VMC-3X-MM.mcam",
-        "setup_sheet": "<repo>\\parts\\Test Parts\\06 Run Job\\results\\job_VMC-3X-MM\\06_VMC-3X-MM_setup.html"
+        "mcam": "<repo>\\tests\\live\\parts\\06 Run Job\\results\\job_VMC-3X-MM\\06_VMC-3X-MM.mcam",
+        "setup_sheet": "<repo>\\tests\\live\\parts\\06 Run Job\\results\\job_VMC-3X-MM\\06_VMC-3X-MM_setup.html"
       }
     },
     {
       "check": "run_job makes the job name file-safe ('06 from template' -> 06_from_template.mcam)",
       "status": "pass",
-      "detail": "<repo>\\parts\\Test Parts\\06 Run Job\\results\\job_template_path\\06_from_template.mcam"
+      "detail": "<repo>\\tests\\live\\parts\\06 Run Job\\results\\job_template_path\\06_from_template.mcam"
     },
     {
       "check": "run_job template_path: success with the template's three operations",
@@ -415,7 +415,7 @@
       "status": "pass",
       "detail": {
         "success": false,
-        "error": "FileExists: <repo>\\parts\\Test Parts\\06 Run Job\\results\\job_template_path\\06_from_template.mcam exists; pass overwrite=true, another job_name or another output_dir",
+        "error": "FileExists: <repo>\\tests\\live\\parts\\06 Run Job\\results\\job_template_path\\06_from_template.mcam exists; pass overwrite=true, another job_name or another output_dir",
         "steps": []
       }
     },
@@ -474,7 +474,7 @@
     {
       "check": "timelapse video written",
       "status": "pass",
-      "detail": "<repo>\\parts\\Test Parts\\06 Run Job\\results\\timelapse.gif"
+      "detail": "<repo>\\tests\\live\\parts\\06 Run Job\\results\\timelapse.gif"
     }
   ],
   "notes": [

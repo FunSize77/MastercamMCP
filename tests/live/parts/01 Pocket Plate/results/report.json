@@ -4,7 +4,7 @@
     "pass": 54,
     "FAIL": 0,
     "known": 1,
-    "seconds": 38.0
+    "seconds": 27.2
   },
   "objectives": [
     "Open a STEP solid in an inch session and read size and units back (open_file, get_part_info, get_extents).",
@@ -472,7 +472,7 @@
       "status": "pass",
       "detail": {
         "saved": "<repo>\\tests\\live\\parts\\01 Pocket Plate\\results\\01 Pocket Plate.mcam",
-        "bytes": 1506247
+        "bytes": 1505723
       }
     },
     {

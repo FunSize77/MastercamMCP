@@ -40,18 +40,23 @@ def regenerate(
     *,
     timeout: float = LONG,
     stall: float = 900.0,
+    failed_stall: float = 60.0,
     poll: float = 1.0,
 ) -> dict:
     """Regenerate with Mastercam's own command and wait until the operations are clean.
 
     The add-in starts the command and returns at once: Mastercam finishes it on background threads after the call
-    returns. An operation that stays dirty for `stall` seconds with no other progress is reported as failed."""
+    returns, and it does not say when an operation fails: it shows a box and leaves the operation dirty. So an
+    operation that stays dirty for `stall` seconds with no other progress is reported as failed, or for
+    `failed_stall` seconds once Mastercam has shown a failure box. The add-in regenerates the 2D operations itself
+    and reports their failures at once (`failed`); those are not waited for."""
     t0 = time.monotonic()
     args = {k: v for k, v in {"ids": ids, "only_dirty": only_dirty}.items() if v is not None}
     start = bridge.call("regenerate_operations", args, timeout=LONG)
     if "pending" not in start:  # an older add-in regenerates synchronously
         return start
-    watch = list(start.get("pending", [])) + list(start.get("also_regenerating", []))
+    failed = set(start.get("failed") or [])
+    watch = [i for i in list(start.get("pending", [])) + list(start.get("also_regenerating", [])) if i not in failed]
     dirty, names = list(watch), {}
     seen_dirty = set(watch)  # every operation that was dirty at some point while this ran
     messages = list(start.get("mastercam_messages") or [])
@@ -74,24 +79,25 @@ def regenerate(
     while dirty:
         ops = status()
         names = {s["id"]: s.get("name") for s in ops}
-        now = [s["id"] for s in ops if s.get("dirty") and not s.get("locked")]
+        now = [s["id"] for s in ops if s.get("dirty") and not s.get("locked") and s["id"] not in failed]
         seen_dirty.update(now)
         if now != dirty:
             dirty, changed = now, time.monotonic()
-        if not dirty or time.monotonic() - t0 > timeout or time.monotonic() - changed > stall:
+        quiet = time.monotonic() - changed
+        if not dirty or time.monotonic() - t0 > timeout or quiet > stall or (quiet > failed_stall and _failure_box(messages)):
             break
         time.sleep(poll)
-    if watch:
+    if watch or failed:
         status(finish=True)
     errors = list(start.get("errors", []))
     errors += [{"id": i, "name": names.get(i), "error": "still dirty after regenerating (see Mastercam's messages)"} for i in dirty]
     if not start.get("started", True):
         errors.append({"error": "Mastercam's regenerate command did not run"})
     result = {
-        "regenerated": [i for i in start.get("pending", []) if i not in dirty],
+        "regenerated": [i for i in start.get("pending", []) if i not in dirty and i not in failed],
         "also_regenerated": sorted(i for i in seen_dirty if i not in dirty and i not in start.get("pending", [])),
         "errors": errors,
-        "still_dirty": dirty,
+        "still_dirty": sorted(set(dirty) | failed),
         "seconds": round(time.monotonic() - t0, 1),
     }
     for key in ("locked_skipped", "not_found"):
@@ -101,6 +107,12 @@ def regenerate(
         # An operation can come back clean after Mastercam reported a problem with it, so pass the dialogs on.
         result["mastercam_messages"] = messages
     return result
+
+
+def _failure_box(messages: list[dict]) -> bool:
+    """A box Mastercam shows when a regenerate fails (not the "source operation requires regeneration" warning,
+    after which it goes on)."""
+    return any("fail" in str(m.get("text", "")).lower() or "error" in str(m.get("title", "")).lower() for m in messages)
 
 
 def finish_edit(bridge: Transport, result: Any) -> Any:

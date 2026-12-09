@@ -4,7 +4,7 @@
     "pass": 60,
     "FAIL": 0,
     "known": 0,
-    "seconds": 12.6
+    "seconds": 14.0
   },
   "objectives": [
     "Session tools: mastercam_status, get_state, knowledge (master guide and search), list_levels.",
@@ -21,7 +21,7 @@
       "check": "mastercam_status: bridge connected, Mastercam version reported",
       "status": "pass",
       "detail": {
-        "server_version": "1.0.2",
+        "server_version": "1.2.0",
         "bridge_connected": true,
         "scripts_enabled": true
       }
@@ -52,7 +52,7 @@
       "check": "get_state: file, machine group and planes",
       "status": "pass",
       "detail": {
-        "file": "<repo>\\parts\\Test Parts\\01 Pocket Plate\\01 Pocket Plate.step",
+        "file": "<repo>\\tests\\live\\parts\\01 Pocket Plate\\01 Pocket Plate.step",
         "units": "inch",
         "machine_group": {
           "id": 1,
@@ -238,7 +238,7 @@
     {
       "check": "set_output_folder reads back",
       "status": "pass",
-      "detail": "<repo>\\parts\\Test Parts\\05 Edit and Safety\\results\\nc"
+      "detail": "<repo>\\tests\\live\\parts\\05 Edit and Safety\\results\\nc"
     },
     {
       "check": "deleting a contour's chain then regenerating is reported (error or still dirty), not silently accepted",
@@ -246,16 +246,18 @@
       "detail": {
         "regen": {
           "regenerated": [],
+          "also_regenerated": [],
           "errors": [
             {
               "id": 5,
               "name": "RING CONTOUR",
-              "error": "regenerate returned false"
+              "error": "Mastercam could not regenerate it (its geometry may be missing or changed)"
             }
           ],
           "still_dirty": [
             5
           ],
+          "seconds": 0.7,
           "mastercam_messages": [
             {
               "title": "Warning",
@@ -293,8 +295,8 @@
       "check": "post_process: the NC is written to output_dir",
       "status": "pass",
       "detail": [
-        "<repo>\\parts\\Test Parts\\05 Edit and Safety\\results\\nc\\01 Pocket Plate.NC",
-        "<repo>\\parts\\Test Parts\\05 Edit and Safety\\results\\nc\\01 Pocket Plate.nci"
+        "<repo>\\tests\\live\\parts\\05 Edit and Safety\\results\\nc\\01 Pocket Plate.NC",
+        "<repo>\\tests\\live\\parts\\05 Edit and Safety\\results\\nc\\01 Pocket Plate.nci"
       ]
     },
     {
@@ -302,8 +304,8 @@
       "status": "pass",
       "detail": {
         "files": [
-          "<repo>\\parts\\Test Parts\\05 Edit and Safety\\results\\nc\\01 Pocket Plate.NC",
-          "<repo>\\parts\\Test Parts\\05 Edit and Safety\\results\\nc\\01 Pocket Plate.nci"
+          "<repo>\\tests\\live\\parts\\05 Edit and Safety\\results\\nc\\01 Pocket Plate.NC",
+          "<repo>\\tests\\live\\parts\\05 Edit and Safety\\results\\nc\\01 Pocket Plate.nci"
         ],
         "nci_went_to": "<home>\\Documents\\My Mastercam 2027\\Mastercam\\MILL\\NCI\\01 Pocket Plate.nci"
       }
@@ -377,7 +379,7 @@
     {
       "check": "save_file refuses to replace an existing .mcam without overwrite",
       "status": "pass",
-      "detail": "Error executing tool save_file: FileExists: '<repo>\\parts\\Test Parts\\05 Edit and Safety\\results\\05 Edit and Safety.mcam' exists; pass overwrite=true to replace it, or use another name"
+      "detail": "Error executing tool save_file: FileExists: '<repo>\\tests\\live\\parts\\05 Edit and Safety\\results\\05 Edit and Safety.mcam' exists; pass overwrite=true to replace it, or use another name"
     },
     {
       "check": "save_file with overwrite replaces it",
@@ -417,7 +419,7 @@
     {
       "check": "export_file refuses to replace a file without overwrite",
       "status": "pass",
-      "detail": "Error executing tool export_file: FileExists: '<repo>\\parts\\Test Parts\\05 Edit and Safety\\results\\export\\05 export.step' exists; pass overwrite=true to replace it, or use another name"
+      "detail": "Error executing tool export_file: FileExists: '<repo>\\tests\\live\\parts\\05 Edit and Safety\\results\\export\\05 export.step' exists; pass overwrite=true to replace it, or use another name"
     },
     {
       "check": "export_file refuses an unsupported format (.igs) with a message",
@@ -472,7 +474,7 @@
     {
       "check": "path policy: save_file outside the allowed folder is refused",
       "status": "pass",
-      "detail": "Error executing tool save_file: <home>\\AppData\\Local\\Temp\\mcam_policy_probe.mcam is outside the allowed folders (MCAM_MCP_ALLOWED_DIRS): <repo>\\parts\\Test Parts\\05 Edit and Safety\\results"
+      "detail": "Error executing tool save_file: <home>\\AppData\\Local\\Temp\\mcam_policy_probe.mcam is outside the allowed folders (MCAM_MCP_ALLOWED_DIRS): <repo>\\tests\\live\\parts\\05 Edit and Safety\\results"
     },
     {
       "check": "path policy: nothing was written outside",
@@ -482,17 +484,17 @@
     {
       "check": "path policy: read_nc_file outside the allowed folder is refused",
       "status": "pass",
-      "detail": "Error executing tool read_nc_file: <repo>\\parts\\Test Parts\\01 Pocket Plate\\01 Pocket Plate.step is outside the allowed folders (MCAM_MCP_ALLOWED_DIRS): <repo>\\parts\\Test Parts\\05 Edit and Safety\\results"
+      "detail": "Error executing tool read_nc_file: <repo>\\tests\\live\\parts\\01 Pocket Plate\\01 Pocket Plate.step is outside the allowed folders (MCAM_MCP_ALLOWED_DIRS): <repo>\\tests\\live\\parts\\05 Edit and Safety\\results"
     },
     {
       "check": "path policy: reading inside the allowed folder works",
       "status": "pass",
-      "detail": "{'path': '<repo>\<server>\\\Test Parts\\\\05 Edit and Safety\<server>\<server>\\\01 Pocket Plate.NC', 'total_lines': 197, 'start_line': 1, 'lines': ['%', 'O0000(01 POCKET PLATE)', '(DATE=DD"
+      "detail": "{'path': '<repo>\<server>\<server>\<server>\\\05 Edit and Safety\<server>\<server>\\\01 Pocket Plate.NC', 'total_lines': 197, 'start_line': 1, 'lines': ['%', 'O0000(01 POCKET PLATE)', '(DATE=D"
     },
     {
       "check": "path policy: export outside the allowed folder is refused",
       "status": "pass",
-      "detail": "Error executing tool export_file: <home>\\policy_probe.step is outside the allowed folders (MCAM_MCP_ALLOWED_DIRS): <repo>\\parts\\Test Parts\\05 Edit and Safety\\results"
+      "detail": "Error executing tool export_file: <home>\\policy_probe.step is outside the allowed folders (MCAM_MCP_ALLOWED_DIRS): <repo>\\tests\\live\\parts\\05 Edit and Safety\\results"
     },
     {
       "check": "list_library_tools reads the tools of a saved .mcam (22)",
@@ -517,7 +519,7 @@
     {
       "check": "timelapse video written",
       "status": "pass",
-      "detail": "<repo>\\parts\\Test Parts\\05 Edit and Safety\\results\\timelapse.gif"
+      "detail": "<repo>\\tests\\live\\parts\\05 Edit and Safety\\results\\timelapse.gif"
     }
   ],
   "notes": [
