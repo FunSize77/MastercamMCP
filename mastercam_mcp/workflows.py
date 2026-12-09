@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from . import setup_sheet
 from .nc_check import check_nc
@@ -31,6 +31,100 @@ def flag_post_errors(posted: Any) -> Any:
     if posted.get("unreachable_planes"):
         posted["post_errors"] = True  # the add-in already put the reason in the warning
     return posted
+
+
+def regenerate(
+    bridge: Transport,
+    ids: list[int] | None = None,
+    only_dirty: bool = False,
+    *,
+    timeout: float = LONG,
+    stall: float = 900.0,
+    poll: float = 1.0,
+) -> dict:
+    """Regenerate with Mastercam's own command and wait until the operations are clean.
+
+    The add-in starts the command and returns at once: Mastercam finishes it on background threads after the call
+    returns. An operation that stays dirty for `stall` seconds with no other progress is reported as failed."""
+    t0 = time.monotonic()
+    args = {k: v for k, v in {"ids": ids, "only_dirty": only_dirty}.items() if v is not None}
+    start = bridge.call("regenerate_operations", args, timeout=LONG)
+    if "pending" not in start:  # an older add-in regenerates synchronously
+        return start
+    watch = list(start.get("pending", [])) + list(start.get("also_regenerating", []))
+    dirty, names = list(watch), {}
+    seen_dirty = set(watch)  # every operation that was dirty at some point while this ran
+    messages = list(start.get("mastercam_messages") or [])
+
+    def status(finish: bool = False) -> list[dict]:
+        # Every operation, not only the ones asked for: regenerating a source dirties the rest-material operations
+        # that use it, and the call is not done until those are clean too.
+        args: dict[str, Any] = {}
+        if finish:
+            args["finish"] = True
+        got = bridge.call("operation_status", args, timeout=60)
+        if isinstance(got, list):  # older add-in: no dialog reporting
+            return got
+        # Dialogs answered while Mastercam regenerated in the background, and any raised during this call.
+        messages.extend(got.get("dialogs") or [])
+        messages.extend(got.get("mastercam_messages") or [])
+        return got.get("operations", got.get("result", []))
+
+    changed = time.monotonic()
+    while dirty:
+        ops = status()
+        names = {s["id"]: s.get("name") for s in ops}
+        now = [s["id"] for s in ops if s.get("dirty") and not s.get("locked")]
+        seen_dirty.update(now)
+        if now != dirty:
+            dirty, changed = now, time.monotonic()
+        if not dirty or time.monotonic() - t0 > timeout or time.monotonic() - changed > stall:
+            break
+        time.sleep(poll)
+    if watch:
+        status(finish=True)
+    errors = list(start.get("errors", []))
+    errors += [{"id": i, "name": names.get(i), "error": "still dirty after regenerating (see Mastercam's messages)"} for i in dirty]
+    if not start.get("started", True):
+        errors.append({"error": "Mastercam's regenerate command did not run"})
+    result = {
+        "regenerated": [i for i in start.get("pending", []) if i not in dirty],
+        "also_regenerated": sorted(i for i in seen_dirty if i not in dirty and i not in start.get("pending", [])),
+        "errors": errors,
+        "still_dirty": dirty,
+        "seconds": round(time.monotonic() - t0, 1),
+    }
+    for key in ("locked_skipped", "not_found"):
+        if start.get(key):
+            result[key] = start[key]
+    if messages:
+        # An operation can come back clean after Mastercam reported a problem with it, so pass the dialogs on.
+        result["mastercam_messages"] = messages
+    return result
+
+
+def finish_edit(bridge: Transport, result: Any) -> Any:
+    """Finish update_operation / set_operation_parameters with Mastercam's own regenerate: for a 3D operation (a
+    direct regenerate wipes the ones that use rest material), or for the rest-material operations that an edited
+    2D operation made dirty."""
+    if not isinstance(result, dict) or not result.pop("regenerate_pending", False):
+        return result
+    op_id = result["id"]
+    regen = regenerate(bridge, [op_id], only_dirty=True)
+    # A 2D operation the add-in already regenerated is not pending here; only its dependents are.
+    still = regen.get("still_dirty") or []
+    done = op_id not in still and not any(e.get("id") == op_id for e in regen.get("errors", []))
+    result.update(regenerated=done, dirty=not done)
+    if regen.get("also_regenerated"):
+        result["also_regenerated"] = regen["also_regenerated"]
+    if regen.get("mastercam_messages"):
+        result["mastercam_messages"] = list(result.get("mastercam_messages") or []) + regen["mastercam_messages"]
+    if not done:
+        result["warning"] = "The parameters were saved but the toolpath did not regenerate; see mastercam_messages for Mastercam's reason."
+    elif still:
+        result["still_dirty"] = still
+        result["warning"] = f"Operations {still} that depend on this one did not regenerate; see mastercam_messages."
+    return result
 
 
 def generate_setup_sheet(
@@ -114,10 +208,10 @@ def run_job(
         error = f"FileExists: {mcam} exists; pass overwrite=true, another job_name or another output_dir"
         return {"success": False, "job": name, "error": error, "artifacts": {}, "steps": []}
 
-    def step(label: str, command: str, args: dict | None = None, timeout: float | None = None) -> Any:
+    def step(label: str, command: str | Callable[[], Any], args: dict | None = None, timeout: float | None = None) -> Any:
         t0 = time.monotonic()
         try:
-            result = bridge.call(command, args or {}, timeout=timeout)
+            result = command() if callable(command) else bridge.call(command, args or {}, timeout=timeout)
         except BridgeError as exc:
             steps.append({"step": label, "ok": False, "error": f"{exc.error_type}: {exc.message}"})
             raise
@@ -157,7 +251,7 @@ def run_job(
 
         ops = bridge.call("list_operations")
         if ops:
-            regen = step("regenerate toolpaths", "regenerate_operations", {}, timeout=LONG)
+            regen = step("regenerate toolpaths", lambda: regenerate(bridge))
             if regen.get("errors"):
                 steps[-1]["warning"] = f"{len(regen['errors'])} operation(s) failed to regenerate"
                 artifacts["regenerate_errors"] = regen["errors"]

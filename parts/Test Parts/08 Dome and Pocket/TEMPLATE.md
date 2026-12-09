@@ -1,7 +1,7 @@
 # 08 Dome and Pocket: building the toolpath template
 
 The test models the part and its stock. You program it once in Mastercam, the normal way. Afterwards the test opens
-your file, changes parameters through the MCP, regenerates, posts and checks the NC with a Z-map against the design.
+your file, changes one 2D operation through the MCP (the 3D ones are read-only), regenerates, posts and checks the NC with a Z-map against the design.
 About 20–30 minutes.
 
 ## Start
@@ -47,5 +47,5 @@ has six ops:
 | `FINISH POCKET` | T2, contained inside the pocket outline, .01 stepdown with .005 step-up, rest material |
 | `FINISH DOME TOP` | T2, pocket at Z0 inside the r.25 circle, .02 stepover. A Z-level pass leaves the near-flat top of the dome, so this op was added |
 
-Regenerate the rest-material ops from Mastercam's toolbar: `regenerate_operations` wipes them (see RESULTS.md). All six
-ops post to one program.
+`regenerate_operations` regenerates all six with Mastercam's own command, rest material included. The four OptiRough ops
+are read-only through the MCP: change them in Mastercam (see RESULTS.md). All six ops post to one program.

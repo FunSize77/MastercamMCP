@@ -1,10 +1,10 @@
 {
   "summary": {
     "title": "07 Turned Shaft",
-    "pass": 24,
+    "pass": 53,
     "FAIL": 0,
-    "known": 0,
-    "seconds": 5.8
+    "known": 2,
+    "seconds": 12.7
   },
   "objectives": [
     "Model a turned part in Mastercam through the MCP: revolve the half profile (drawn in the front plane) about Z.",
@@ -12,7 +12,12 @@
     "Chamfer one edge picked from list_solids by its position: the \u00d81.75 corner at Z-2.0 (chamfer_solid).",
     "Read every face back: the cylinder radii, the 45 degree chamfer cones, the 118 degree drill point, the R.125 fillet (a torus) and which way each shoulder faces.",
     "Model the bar stock (\u00d82.0, Z+.05 to Z-3.5) as its own solid on a PART STOCK level.",
-    "The model matches the design and an independent reference model: 19 faces, the box, and the volume."
+    "The model matches the design and an independent reference model: 19 faces, the box, and the volume.",
+    "Open the lathe toolpath template built in Mastercam (template/, see TEMPLATE.md): list_operations shows the seven lathe operations, marked as limited (the API has no lathe classes).",
+    "Editing a lathe operation's parameters is refused with a NotEditable error that says what does work.",
+    "regenerate_operations regenerates every lathe operation; the cycle times and the posted program do not change.",
+    "The posted program, read independently: tools and offsets, constant surface speed with a spindle clamp, feed per rev, the drill depth, the G76 thread, the groove and the cutoff, and a turned profile with every diameter on size.",
+    "post_process with ids posts only those lathe operations."
   ],
   "checks": [
     {
@@ -266,7 +271,7 @@
           1
         ],
         [
-          232,
+          222,
           2
         ]
       ]
@@ -325,6 +330,415 @@
           ]
         ]
       }
+    },
+    {
+      "check": "the lathe template opens under a Lathe license",
+      "status": "pass",
+      "detail": "Lathe1"
+    },
+    {
+      "check": "template: the seven lathe operations, found by name",
+      "status": "pass",
+      "detail": [
+        "CUTOFF",
+        "DRILL",
+        "FACE",
+        "FINISH OD",
+        "GROOVE",
+        "ROUGH OD",
+        "THREAD"
+      ]
+    },
+    {
+      "check": "each is a lathe type with its tool",
+      "status": "pass",
+      "detail": {
+        "FACE": [
+          "Lathe Face",
+          1
+        ],
+        "ROUGH OD": [
+          "Lathe Rough",
+          1
+        ],
+        "FINISH OD": [
+          "Lathe Finish",
+          2
+        ],
+        "DRILL": [
+          "Lathe Drill",
+          5
+        ],
+        "GROOVE": [
+          "Lathe Groove (Chain)",
+          4
+        ],
+        "THREAD": [
+          "Lathe Thread",
+          6
+        ],
+        "CUTOFF": [
+          "Lathe Cutoff",
+          7
+        ]
+      }
+    },
+    {
+      "check": "each is marked limited (list, regenerate, post, cycle time)",
+      "status": "pass",
+      "detail": {
+        "FACE": "limited: list, regenerate, post and cycle time only. Change its parameters in Mastercam.",
+        "ROUGH OD": "limited: list, regenerate, post and cycle time only. Change its parameters in Mastercam.",
+        "FINISH OD": "limited: list, regenerate, post and cycle time only. Change its parameters in Mastercam.",
+        "DRILL": "limited: list, regenerate, post and cycle time only. Change its parameters in Mastercam.",
+        "GROOVE": "limited: list, regenerate, post and cycle time only. Change its parameters in Mastercam.",
+        "THREAD": "limited: list, regenerate, post and cycle time only. Change its parameters in Mastercam.",
+        "CUTOFF": "limited: list, regenerate, post and cycle time only. Change its parameters in Mastercam."
+      }
+    },
+    {
+      "check": "set_operation_parameters on a lathe op: NotEditable, says what works",
+      "status": "pass",
+      "detail": "Error executing tool set_operation_parameters: NotEditable: Operation 2 ('ROUGH OD') cannot be edited through the API (lathe operations have no API class). Change its parameters in Mastercam; regenerate_operations, post_process and get_cycle_time work on it."
+    },
+    {
+      "check": "update_operation on a lathe op: NotEditable",
+      "status": "pass",
+      "detail": "Error executing tool update_operation: NotEditable: Operation 3 ('FINISH OD') cannot be edited through the API (lathe operations have no API class). Change its parameters in Mastercam; regenerate_operations, post_process and get_cycle_time work on it."
+    },
+    {
+      "check": "nc_template: one NC file, no post errors",
+      "status": "pass",
+      "detail": {
+        "files": [
+          {
+            "path": "<repo>\\parts\\Test Parts\\07 Turned Shaft\\results\\nc_template\\07 Turned Shaft.NC",
+            "bytes": 3256
+          }
+        ],
+        "post_errors": null,
+        "warning": null,
+        "mastercam_messages": null
+      }
+    },
+    {
+      "check": "regenerate: all seven lathe ops clean, no errors, no Mastercam messages",
+      "status": "pass",
+      "detail": {
+        "regenerated": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        "also_regenerated": [],
+        "errors": [],
+        "still_dirty": [],
+        "seconds": 1.0
+      }
+    },
+    {
+      "check": "cycle times unchanged by the regenerate",
+      "status": "pass",
+      "detail": {
+        "before": {
+          "FACE": 3.03,
+          "ROUGH OD": 60.44,
+          "FINISH OD": 19.71,
+          "DRILL": 5.81,
+          "GROOVE": 5.51,
+          "THREAD": 9.52,
+          "CUTOFF": 31.85
+        },
+        "after": {
+          "FACE": 3.03,
+          "ROUGH OD": 60.44,
+          "FINISH OD": 19.71,
+          "DRILL": 5.81,
+          "GROOVE": 5.51,
+          "THREAD": 9.52,
+          "CUTOFF": 31.85
+        }
+      }
+    },
+    {
+      "check": "nc: one NC file, no post errors",
+      "status": "pass",
+      "detail": {
+        "files": [
+          {
+            "path": "<repo>\\parts\\Test Parts\\07 Turned Shaft\\results\\nc\\07 Turned Shaft.NC",
+            "bytes": 3247
+          }
+        ],
+        "post_errors": null,
+        "warning": null,
+        "mastercam_messages": null
+      }
+    },
+    {
+      "check": "the regenerated program is the template's, line for line",
+      "status": "pass",
+      "detail": {
+        "lines": [
+          199,
+          199
+        ]
+      }
+    },
+    {
+      "check": "NC has the seven operations in order",
+      "status": "pass",
+      "detail": [
+        "FACE",
+        "ROUGH OD",
+        "FINISH OD",
+        "DRILL",
+        "GROOVE",
+        "THREAD",
+        "CUTOFF"
+      ]
+    },
+    {
+      "check": "tools called T0101 T0202 T0505 T0404 T0606 T0707 (offset = tool)",
+      "status": "pass",
+      "detail": {
+        "tools": [
+          1,
+          2,
+          5,
+          4,
+          6,
+          7
+        ],
+        "offsets": {
+          "1": [
+            1
+          ],
+          "2": [
+            2
+          ],
+          "5": [
+            5
+          ],
+          "4": [
+            4
+          ],
+          "6": [
+            6
+          ],
+          "7": [
+            7
+          ]
+        }
+      }
+    },
+    {
+      "check": "program ends M30",
+      "status": "pass",
+      "detail": [
+        1,
+        3,
+        5,
+        8,
+        30
+      ]
+    },
+    {
+      "check": "every constant-surface-speed op (G96) clamps the spindle first (G50 S)",
+      "status": "pass",
+      "detail": {
+        "FACE": [
+          3000.0
+        ],
+        "FINISH OD": [
+          3500.0
+        ],
+        "GROOVE": [
+          3000.0
+        ],
+        "CUTOFF": [
+          2500.0
+        ]
+      }
+    },
+    {
+      "check": "feeds are per rev (G99), all between .001 and .02",
+      "status": "pass",
+      "detail": {
+        "G99": true,
+        "feeds": [
+          0.002,
+          0.004,
+          0.006,
+          0.01,
+          0.012
+        ]
+      }
+    },
+    {
+      "check": "DRILL stays on the centreline (X0)",
+      "status": "pass",
+      "detail": [
+        0.0
+      ]
+    },
+    {
+      "check": "DRILL depth: the point at Z-.8627 (.75 full diameter + 118 degree point)",
+      "status": "pass",
+      "detail": {
+        "actual": -0.8627,
+        "expected": -0.8626613660676675,
+        "tol": 0.0005
+      }
+    },
+    {
+      "check": "DRILL pecks (more than one feed in)",
+      "status": "pass",
+      "detail": 4
+    },
+    {
+      "check": "THREAD: G76 to Z-1.0, pitch .1 (10 TPI)",
+      "status": "pass",
+      "detail": {
+        "G": [
+          76.0
+        ],
+        "X": 0.6309,
+        "Z": -1.0,
+        "P": 595.0,
+        "Q": 173.0,
+        "R": 0.0,
+        "F": 0.1
+      }
+    },
+    {
+      "check": "THREAD: minor diameter (3/4-10 external)",
+      "status": "pass",
+      "detail": {
+        "actual": 0.6309,
+        "expected": 0.6309,
+        "tol": 0.005
+      }
+    },
+    {
+      "check": "THREAD: thread height P in .0001 = (\u00d8.75 - minor)/2",
+      "status": "pass",
+      "detail": {
+        "actual": 595.0,
+        "expected": 595,
+        "tol": 1
+      }
+    },
+    {
+      "check": "THREAD: G76 tool angle 60",
+      "status": "known",
+      "detail": {
+        "first block P": 10029.0
+      },
+      "known": "The first G76 block's last two digits are the tool angle on a Fanuc control (60 for a 60 degree thread). The template's post writes 29. Check the thread parameters and the post before running it."
+    },
+    {
+      "check": "GROOVE plunges to \u00d81.55 at Z-2.425 (blade covers to Z-2.3)",
+      "status": "pass",
+      "detail": [
+        [
+          1.55,
+          -2.425
+        ],
+        [
+          1.95,
+          -2.425
+        ]
+      ]
+    },
+    {
+      "check": "CUTOFF feeds past the centre at Z-2.875 (blade face at Z-2.75)",
+      "status": "pass",
+      "detail": [
+        [
+          2.2,
+          -2.875
+        ],
+        [
+          -0.0818,
+          -2.875
+        ],
+        [
+          0.1182,
+          -2.875
+        ],
+        [
+          1.95,
+          -2.875
+        ]
+      ]
+    },
+    {
+      "check": "turned profile: every diameter on size (within .001 on radius), no gouge",
+      "status": "pass",
+      "detail": {
+        "z_checked": 2015,
+        "gouge_z": 0,
+        "left_z": 0,
+        "worst_gouge": null,
+        "worst_left": null
+      }
+    },
+    {
+      "check": "turned profile: no rapid through the bar",
+      "status": "pass",
+      "detail": []
+    },
+    {
+      "check": "faced to Z0 (nothing left in front of the face)",
+      "status": "pass",
+      "detail": [
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "check": "thread relief \u00d8.6 from Z-1.0 to Z-1.15",
+      "status": "known",
+      "detail": [
+        {
+          "z": [
+            -1.0,
+            -1.15
+          ],
+          "design_diameter": 0.6,
+          "min_cut_diameter": 0.6,
+          "max_cut_diameter": 0.75
+        }
+      ],
+      "known": "The 35 degree finishing insert cannot plunge square into the thread relief: it ramps in, so the \u00d8.6 starts at about Z-1.09 instead of Z-1.0. The thread ends at Z-1.0, so the part is not affected."
+    },
+    {
+      "check": "nc_subset: one NC file, no post errors",
+      "status": "pass",
+      "detail": {
+        "files": [
+          {
+            "path": "<repo>\\parts\\Test Parts\\07 Turned Shaft\\results\\nc_subset\\07 Turned Shaft.NC",
+            "bytes": 1763
+          }
+        ],
+        "post_errors": null,
+        "warning": null,
+        "mastercam_messages": null
+      }
+    },
+    {
+      "check": "subset post has only FACE and ROUGH OD",
+      "status": "pass",
+      "detail": [
+        "FACE",
+        "ROUGH OD"
+      ]
     },
     {
       "check": "timelapse video written",

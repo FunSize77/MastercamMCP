@@ -26,3 +26,5 @@ plugin/**/obj/
 /parts/Test Parts/**/results/nc_top/
 /parts/Test Parts/**/*.nci
 /parts/Test Parts/**/results/*.stl
+/parts/Test Parts/**/results/nc_subset/
+/parts/Test Parts/**/results/nc_template/

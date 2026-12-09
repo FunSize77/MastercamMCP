@@ -1,6 +1,6 @@
 # Live test results
 
-Last valid run of each part on Mastercam 2027 Update 1: all six together on 2026-12-01 09:16. Details in each part's `results/REPORT.md` and `results/verification.html`.
+Last valid run of each part on Mastercam 2027 Update 1: 01–06 together on 2026-12-01 09:16, 07 and 08 on 2026-12-09. Details in each part's `results/REPORT.md` and `results/verification.html`.
 
 | Part | Machine | Passed | Failed | Known limits | Failures are |
 |---|---|---|---|---|---|
@@ -10,8 +10,8 @@ Last valid run of each part on Mastercam 2027 Update 1: all six together on 2026
 | 04 Spiral Gear | HMC-4X-B-MM | 33 | 0 | 1 | |
 | 05 Edit and Safety | VMC-3X-IN | 60 | 0 | 0 | |
 | 06 Run Job | 4-machine matrix | 46 | 0 | 2 | |
-| 07 Turned Shaft | none yet (lathe) | 24 | 0 | 0 | |
-| 08 Dome and Pocket | VMC-3X-IN | 25 | 0 | 0 | |
+| 07 Turned Shaft | none yet (lathe) | 53 | 0 | 2 | |
+| 08 Dome and Pocket | VMC-3X-IN | 52 | 0 | 4 | |
 
 All parts ran on 2026-11-30 with the add-in fixes for the R plane, the LH tap, side-plane arcs, unreachable planes, the
 operation lock and `run_job`; each of those now passes. Known limits: the native setup sheet, a Top-plane-only job on a
@@ -73,7 +73,7 @@ TEMPLATE.md (what was built is noted there). Both post clean. The tests do not u
 - `nc_check` does not understand lathe NC (`T0101` with no M6, X as diameter, G76): it finds no tools. `set_stock` covers
   mill stock only; the lathe bar stock and chuck were set in the UI.
 - `regenerate_operations` broke the two 3D OptiRough ops that use rest material: Mastercam reported a failed regenerate
-  and the toolpath was wiped. Regenerating them from Mastercam's own toolbar works.
+  and the toolpath was wiped. Regenerating them from Mastercam's own toolbar works. (Both fixed since: see below.)
 - An op added after the file was saved under a new name got its own NCI file, so the post wrote two NC programs. Setting
   its NCI name to match the others fixed it.
 - This seat's license runs 3D Dynamic OptiRough but not Raster, Waterline, Horizontal Area or Surface Rough Parallel.
@@ -84,7 +84,38 @@ skipped): no gouges. The flats, the pocket floor and the outside are on size (th
 within .005 out to r .6; the stock left rises toward its base, up to .102 at r .87, where the .25 ball cannot reach into the
 sharp corner between the dome and the flat top. That comes from the design, not the toolpath. One rapid (`G0 Z.0351`,
 T2's approach before the dome top) passes about .011 through the uncut dome top in the Z-map; check it in simulation.
-`check_nc_file` on the 08 program: no errors.
+Given the stock top, `check_nc_file` reports the 3D ops' rapids as plunges below it (157 on 08). It knows only the
+stock box: they go beside the block or down to levels already cut. The Z-map checks every rapid against the stock left.
+
+## 07 and 08 toolpaths (2026-12-09)
+
+| Part | Machine | Passed | Failed | Known limits |
+|---|---|---|---|---|
+| 07 Turned Shaft | none yet (lathe) | 53 | 0 | 2 |
+| 08 Dome and Pocket | VMC-3X-IN | 52 | 0 | 4 |
+
+Both tests now open their toolpath template, regenerate it, post it and check the program independently of Mastercam.
+
+07 (lathe, needs the Lathe license; the test says so and stops if `get_part_info` shows another level):
+- Lathe ops are listed, regenerated and posted through `OpData` (the API has no lathe classes). Editing one is
+  refused with `NotEditable`. A regenerate leaves the program unchanged line for line.
+- The program is read by the harness's lathe reader. Tools, offsets, G96 with a G50 clamp, feed per rev, the drill depth,
+  the G76 thread, the groove and the cutoff all match. A turned-profile model finds no gouge and nothing left on any
+  finished diameter.
+- Known: the first G76 block's P word ends in 29 where a Fanuc control reads the tool angle (60 for this thread); check
+  the post before running it. The Ø.6 thread relief ramps in from Ø.75 to Z-1.15 instead of stepping down at Z-1.0
+  (the 35° insert's approach); the thread ends at Z-1.0, so the part is not affected.
+
+08 (mill, rest material):
+- Two add-in bugs found and fixed. (1) One pass of Mastercam's regenerate left the rest-material ops that a rebuilt
+  source made dirty, and failed them when a dirty source was unselected: `regenerate_operations` now covers them in the
+  same pass and waits on every op. (2) Saving a 3D high-speed op through the API, even unchanged, lost its rest-material
+  settings: FINISH DOME went from 855 s to 2010 s and FINISH POCKET from 889 s to 7 s. These ops are now read-only
+  through the MCP (`NotEditable`).
+- The test edits CONTOUR OD's depth step. The edit regenerates CONTOUR OD and the two rest-material ops after it,
+  their cycle times stay within 2% of the template's, and the program has the four depth passes.
+- Known: the dome base (up to .086 left from r .7, the containment and the sharp corner), T2's first rapid (.011 into
+  stock), `check_nc_file`'s stock-box plunges, and the native setup sheet.
 
 Run all parts:
 

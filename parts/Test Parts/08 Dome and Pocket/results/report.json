@@ -1,10 +1,10 @@
 {
   "summary": {
     "title": "08 Dome and Pocket",
-    "pass": 25,
+    "pass": 52,
     "FAIL": 0,
-    "known": 0,
-    "seconds": 7.3
+    "known": 4,
+    "seconds": 83.1
   },
   "objectives": [
     "Model the part in Mastercam through the MCP: a block extruded from a rectangle, a dome revolved onto it as a boss, a pocket cut with a 10 degree draft, and a fillet around the pocket floor (create_geometry, create_solid, fillet_solid).",
@@ -12,7 +12,14 @@
     "Read every new face back with its type and size: the R1.06 sphere, the 10 degree drafted walls, the R.125 fillet.",
     "A profile whose arc misses its line by 4 millionths of an inch is refused with a ProfileGap error that names the gap, and the solid is left as it was.",
     "Model the stock blank as its own solid on a PART STOCK level and make it the machine group's stock (set_stock entity).",
-    "The model matches the design and an independent reference model: 24 faces, the box, and the volume."
+    "The model matches the design and an independent reference model: 24 faces, the box, and the volume.",
+    "Open the toolpath template built in Mastercam (template/, see TEMPLATE.md) and find its six operations by name.",
+    "The 3D high-speed operations are read-only through the API (it has no class for them, and saving one through the generic class loses its rest-material settings): changing ROUGH or FINISH DOME is refused with NotEditable, reading works.",
+    "Change CONTOUR OD's depth step (set_operation_parameters): it regenerates, and so do the rest-material ops that use it.",
+    "Regenerate everything in one call: all six come back clean, and the rest-material toolpaths are intact (cycle times).",
+    "Post: the change is in the NC (four depth passes in CONTOUR OD) and the refused ones are not (F80, S10000).",
+    "The posted program removes the designed material: an independent Z-map with the .5 flat and the .25 ball finds no gouge.",
+    "post_process with ids posts only those operations."
   ],
   "checks": [
     {
@@ -327,6 +334,336 @@
           ]
         ]
       }
+    },
+    {
+      "check": "template: the six operations, found by name",
+      "status": "pass",
+      "detail": [
+        "CONTOUR OD",
+        "FINISH DOME",
+        "FINISH DOME TOP",
+        "FINISH FLATS",
+        "FINISH POCKET",
+        "ROUGH"
+      ]
+    },
+    {
+      "check": "every operation has a toolpath before the edits",
+      "status": "pass",
+      "detail": {
+        "ROUGH": 295.6,
+        "CONTOUR OD": 64.36,
+        "FINISH FLATS": 129.11,
+        "FINISH DOME": 854.62,
+        "FINISH POCKET": 889.46,
+        "FINISH DOME TOP": 3.95
+      }
+    },
+    {
+      "check": "3D high-speed ops are marked read-only; CONTOUR OD is not",
+      "status": "pass",
+      "detail": {
+        "ROUGH": [
+          "HighSpeed3D",
+          "read-only: list, read parameters, regenerate, post and cycle time. Change its parameters in Mastercam."
+        ],
+        "CONTOUR OD": [
+          "Contour",
+          null
+        ],
+        "FINISH FLATS": [
+          "HighSpeed3D",
+          "read-only: list, read parameters, regenerate, post and cycle time. Change its parameters in Mastercam."
+        ],
+        "FINISH DOME": [
+          "HighSpeed3D",
+          "read-only: list, read parameters, regenerate, post and cycle time. Change its parameters in Mastercam."
+        ],
+        "FINISH POCKET": [
+          "HighSpeed3D",
+          "read-only: list, read parameters, regenerate, post and cycle time. Change its parameters in Mastercam."
+        ],
+        "FINISH DOME TOP": [
+          "Pocket",
+          null
+        ]
+      }
+    },
+    {
+      "check": "update_operation on ROUGH (3D): NotEditable, says what works",
+      "status": "pass",
+      "detail": "Error executing tool update_operation: NotEditable: Operation 1 ('ROUGH', HighSpeed3D) cannot be changed through the API: it has no API class for this type, and saving it through the generic one loses the toolpath's own settings (rest material among them). Change its parameters in Mastercam; get_ope"
+    },
+    {
+      "check": "set_operation_parameters on FINISH DOME (rest material): NotEditable",
+      "status": "pass",
+      "detail": "Error executing tool set_operation_parameters: NotEditable: Operation 4 ('FINISH DOME', HighSpeed3D) cannot be changed through the API: it has no API class for this type, and saving it through the generic one loses the toolpath's own settings (rest material among them). Change its parameters in Mast"
+    },
+    {
+      "check": "FINISH DOME's parameters can be read",
+      "status": "pass",
+      "detail": "ChainBasedOperation"
+    },
+    {
+      "check": "CONTOUR OD regenerated, and the rest-material ops after it",
+      "status": "pass",
+      "detail": {
+        "regenerated": true,
+        "also_regenerated": [
+          4,
+          5
+        ],
+        "still_dirty": null,
+        "warning": null,
+        "mastercam_messages": [
+          {
+            "title": "Warning",
+            "text": "Source operation requires regeneration.\n\n5 - 3D High Speed (Dynamic OptiRest) - [WCS: Top] - [Tplane: Top] - FINISH POCKET\n\n----->4 - 3D High Speed (Dynamic OptiRest) - [WCS: Top] - [Tplane: Top] - FINISH DOME",
+            "buttons": [
+              "OK"
+            ],
+            "action": "clicked OK"
+          }
+        ]
+      }
+    },
+    {
+      "check": "regenerate: all six clean, no errors, no Mastercam messages",
+      "status": "pass",
+      "detail": {
+        "regenerated": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        "also_regenerated": [],
+        "errors": [],
+        "still_dirty": [],
+        "seconds": 12.3
+      }
+    },
+    {
+      "check": "the refused edits changed nothing: ROUGH F80, FINISH DOME S10000",
+      "status": "pass",
+      "detail": {
+        "ROUGH feed": 80,
+        "FINISH DOME rpm": 10000
+      }
+    },
+    {
+      "check": "FINISH DOME: toolpath intact (cycle time within 2% of the template's)",
+      "status": "pass",
+      "detail": {
+        "actual": 854.62,
+        "expected": 854.62,
+        "tol": 17.0924
+      }
+    },
+    {
+      "check": "FINISH POCKET: toolpath intact (cycle time within 2% of the template's)",
+      "status": "pass",
+      "detail": {
+        "actual": 896.33,
+        "expected": 889.46,
+        "tol": 17.7892
+      }
+    },
+    {
+      "check": "FINISH FLATS: toolpath intact (cycle time within 2% of the template's)",
+      "status": "pass",
+      "detail": {
+        "actual": 129.15,
+        "expected": 129.11,
+        "tol": 2.5822000000000003
+      }
+    },
+    {
+      "check": "CONTOUR OD: more depth passes take longer",
+      "status": "pass",
+      "detail": {
+        "before": 64.36,
+        "after": 85.1
+      }
+    },
+    {
+      "check": "post: no dirty operations, no post errors",
+      "status": "pass",
+      "detail": {}
+    },
+    {
+      "check": "check_nc_file: no errors (with this machine's travel)",
+      "status": "pass",
+      "detail": []
+    },
+    {
+      "check": "check_nc_file: rapid plunges below the stock top",
+      "status": "known",
+      "detail": {
+        "count": 157,
+        "first": [
+          {
+            "line": 15,
+            "severity": "error",
+            "message": "Rapid plunge to Z-0.0990, below the stock top 0.05"
+          },
+          {
+            "line": 3974,
+            "severity": "error",
+            "message": "Rapid plunge to Z-0.3490, below the stock top 0.05"
+          },
+          {
+            "line": 7674,
+            "severity": "error",
+            "message": "Rapid plunge to Z-0.3490, below the stock top 0.05"
+          }
+        ]
+      },
+      "known": "check_nc_file knows only the stock box, so the 3D ops' rapids read as plunges below the stock top: ROUGH's first one is beside the block (Y-1.99), the others go down to levels already cleared. The Z-map checks every rapid against the stock actually left and reports only the one above."
+    },
+    {
+      "check": "program ends (M30/M2)",
+      "status": "pass",
+      "detail": [
+        1,
+        3,
+        5,
+        6,
+        8,
+        9,
+        30
+      ]
+    },
+    {
+      "check": "every tool change has G43 with its own H",
+      "status": "pass",
+      "detail": {
+        "1": [
+          1
+        ],
+        "2": [
+          2
+        ]
+      }
+    },
+    {
+      "check": "no cutting feed is F0",
+      "status": "pass",
+      "detail": {
+        "1": 20.0,
+        "2": 15.0
+      }
+    },
+    {
+      "check": "machine envelope on VMC-3X-IN: travel, rotary, spindle, feed, magazine",
+      "status": "pass",
+      "detail": []
+    },
+    {
+      "check": "Z-map: no gouges",
+      "status": "pass",
+      "detail": {
+        "gouge_cells": 0,
+        "worst_gouge": null
+      }
+    },
+    {
+      "check": "Z-map: no material left",
+      "status": "pass",
+      "detail": {
+        "left_cells": 0,
+        "worst_left": null
+      }
+    },
+    {
+      "check": "Z-map: no rapid moves through stock",
+      "status": "known",
+      "detail": [
+        {
+          "line": 18083,
+          "at": [
+            -1.4671,
+            -0.5445,
+            0.0351
+          ],
+          "into_stock": 0.0113
+        }
+      ],
+      "known": "T2's first rapid (G0 to Z.035 before FINISH DOME) clips about .011 of the stock ROUGH leaves above the dome: ROUGH's first level is below the dome top, so material above the dome near r .6 is still there. A template issue, not the MCP's; check it in Mastercam's simulation."
+    },
+    {
+      "check": "HTML setup sheet written",
+      "status": "pass",
+      "detail": {
+        "path": "<repo>\\parts\\Test Parts\\08 Dome and Pocket\\results\\setup_sheet.html",
+        "operations": 6,
+        "tools": 2,
+        "estimated_cycle_seconds": 2264.74
+      }
+    },
+    {
+      "check": "Mastercam's native setup sheet (run_native_setup_sheet)",
+      "status": "known",
+      "detail": "Error executing tool run_native_setup_sheet: SetupSheetFailed: Mastercam's setup sheet generator failed. Use the generate_setup_sheet tool (HTML) instead. | Mastercam said: [Setup Sheet] Warning - size of rpxFiles array must equal number of selected machines. (clicked OK)",
+      "known": "run_native_setup_sheet passes no .rpx template, and Mastercam needs one per machine group. With a template (tested through execute_csharp) the setup sheet runs, but its PDF writer then stops on a modal 'file not found' for every bitmap the screenshot tool wrote and deleted earlier in the session. The add-in needs a fix for both."
+    },
+    {
+      "check": "NC has the six operations in order",
+      "status": "pass",
+      "detail": [
+        "ROUGH",
+        "CONTOUR OD",
+        "FINISH FLATS",
+        "FINISH DOME",
+        "FINISH POCKET",
+        "FINISH DOME TOP"
+      ]
+    },
+    {
+      "check": "ROUGH cuts at its F80",
+      "status": "pass",
+      "detail": [
+        20.0,
+        80.0,
+        100.0
+      ]
+    },
+    {
+      "check": "FINISH DOME runs its S10000",
+      "status": "pass",
+      "detail": [
+        "N2580 G0 G90 G17 G54 X-1.4671 Y-.5445 A0. S10000 M3"
+      ]
+    },
+    {
+      "check": "CONTOUR OD: four depth passes, Z-.75 / -1.0 / -1.25 / -1.5",
+      "status": "pass",
+      "detail": [
+        -1.5,
+        -1.25,
+        -1.0,
+        -0.75
+      ]
+    },
+    {
+      "check": "dome base (r .7 to .97) on size",
+      "status": "known",
+      "detail": {
+        "left": 0.086,
+        "gouge": 0.0005,
+        "cells": 7856
+      },
+      "known": "From r .7 to the dome's base the template leaves up to .09: FINISH DOME's containment keeps the ball's centre inside r .9, so the .25 ball stops short of the base, and no ball reaches the sharp corner where the dome meets the flat. These cells are left out of the Z-map compare and reported here."
+    },
+    {
+      "check": "subset post has only ROUGH and CONTOUR OD",
+      "status": "pass",
+      "detail": [
+        "ROUGH",
+        "CONTOUR OD"
+      ]
     },
     {
       "check": "timelapse video written",

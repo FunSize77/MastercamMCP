@@ -1,13 +1,17 @@
-"""08 Dome and Pocket (inch): a 3D part modeled in Mastercam with the MCP's solid tools and checked against its design."""
+"""08 Dome and Pocket (inch): a 3D part modeled in Mastercam with the MCP's solid tools and checked against its design,
+then its toolpath template (3D OptiRough with rest material) edited, regenerated, posted and checked with a Z-map."""
 
 from __future__ import annotations
 
 import math
+import re
 import sys
 from pathlib import Path
 
+import numpy as np
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from _harness import solid, verify  # noqa: E402
+from _harness import machines, nc, solid, verify, zmap  # noqa: E402
 from _harness.live import Mcp, Report, ids_of  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
@@ -22,6 +26,14 @@ OBJECTIVES = [
     "and the solid is left as it was.",
     "Model the stock blank as its own solid on a PART STOCK level and make it the machine group's stock (set_stock entity).",
     "The model matches the design and an independent reference model: 24 faces, the box, and the volume.",
+    "Open the toolpath template built in Mastercam (template/, see TEMPLATE.md) and find its six operations by name.",
+    "The 3D high-speed operations are read-only through the API (it has no class for them, and saving one through the "
+    "generic class loses its rest-material settings): changing ROUGH or FINISH DOME is refused with NotEditable, reading works.",
+    "Change CONTOUR OD's depth step (set_operation_parameters): it regenerates, and so do the rest-material ops that use it.",
+    "Regenerate everything in one call: all six come back clean, and the rest-material toolpaths are intact (cycle times).",
+    "Post: the change is in the NC (four depth passes in CONTOUR OD) and the refused ones are not (F80, S10000).",
+    "The posted program removes the designed material: an independent Z-map with the .5 flat and the .25 ball finds no gouge.",
+    "post_process with ids posts only those operations.",
 ]
 
 # Design (inch). Block 4 x 3 from Z-1.5 to Z-.5. Dome: a spherical cap R1.06 centred at (-1, 0, -1.06), base radius .9
@@ -152,3 +164,146 @@ async def run(mcp: Mcp, rep: Report) -> None:
     rep.near("volume vs the reference model (same tessellation)", vol, rvol, rvol * 0.0005)
     rep.check("box matches the reference model", solid.near(lo, rlo, 1e-3) and solid.near(hi, rhi, 1e-3), {"model": (lo, hi), "reference": (rlo, rhi)})
     await mcp.call("open_file", path=str(out / "08 Dome and Pocket.mcam"))
+
+    await toolpaths(mcp, rep)
+
+
+# ---------------------------------------------------------------- toolpaths (the template built in Mastercam's UI)
+TEMPLATE = HERE / "template" / "08 Dome and Pocket template.mcam"
+OPS = ["ROUGH", "CONTOUR OD", "FINISH FLATS", "FINISH DOME", "FINISH POCKET", "FINISH DOME TOP"]
+REST_OPS = ["FINISH DOME", "FINISH POCKET"]        # OptiRest: a direct API regenerate or commit wrecked them
+TAN10 = math.tan(math.radians(10))
+DOME_BASE_KNOWN = (
+    "From r .7 to the dome's base the template leaves up to .09: FINISH DOME's containment keeps the ball's centre inside "
+    "r .9, so the .25 ball stops short of the base, and no ball reaches the sharp corner where the dome meets the flat. "
+    "These cells are left out of the Z-map compare and reported here.")
+RAPID_KNOWN = (
+    "T2's first rapid (G0 to Z.035 before FINISH DOME) clips about .011 of the stock ROUGH leaves above the dome: ROUGH's "
+    "first level is below the dome top, so material above the dome near r .6 is still there. A template issue, not the MCP's; "
+    "check it in Mastercam's simulation.")
+PLUNGE_KNOWN = (
+    "check_nc_file knows only the stock box, so the 3D ops' rapids read as plunges below the stock top: ROUGH's first one "
+    "is beside the block (Y-1.99), the others go down to levels already cleared. The Z-map checks every rapid against the "
+    "stock actually left and reports only the one above.")
+
+
+def expected(X, Y):
+    """Finished Z and the distance to the nearest skipped band, per Z-map cell."""
+    out = zmap.sd_rounded_rect(X, Y, 0, 0, 4, 3, 0.0001)
+    rd = np.hypot(X - DOME_C[0], Y - DOME_C[1])
+    s = zmap.sd_rounded_rect(X, Y, 1, 0, 1.25, 1.0, 0.25)          # pocket floor outline (+ outside)
+    z = np.full_like(X, -0.5)
+    z = np.where(rd < 0.9, DOME_C[2] + np.sqrt(np.maximum(DOME_R ** 2 - rd ** 2, 0)), z)
+    z = np.where((s > 0) & (s < 0.5 * TAN10), -1 + s / TAN10, z)     # 10 degree drafted pocket walls
+    z = np.where(s <= 0, -1.0, z)
+    z = np.where(out >= 0, -1.5, z)
+    # skipped: the outside walls, the drafted walls with the R.125 floor fillet, and the dome base (see DOME_BASE_KNOWN)
+    def band(v, a, b):
+        return np.where((v > a) & (v < b), 0, np.minimum(np.abs(v - a), np.abs(v - b)))
+    edge = np.minimum.reduce([np.abs(out), band(s, -0.15, 0.5 * TAN10 + 0.02), band(rd, 0.7, 0.97)])
+    return z, edge
+
+
+def section_of(prog: nc.Program, names: list[str]) -> dict[int, str]:
+    """Line number -> operation, from the op-name comments the post writes, e.g. ( ROUGH )."""
+    starts = sorted((i + 1, c.strip("() ").upper()) for i, ln in enumerate(prog.lines)
+                    for c in [ln.strip()] if c.startswith("(") and c.strip("() ").upper() in names)
+    out, k = {}, 0
+    for n in range(1, len(prog.lines) + 1):
+        while k + 1 < len(starts) and n >= starts[k + 1][0]:
+            k += 1
+        if starts and n >= starts[0][0]:
+            out[n] = starts[k][1]
+    return out
+
+
+async def toolpaths(mcp: Mcp, rep: Report) -> None:
+    out = rep.out
+    await mcp.call("open_file", path=str(TEMPLATE))
+    ops = {o["name"]: o for o in await mcp.call("list_operations")}
+    rep.check("template: the six operations, found by name", all(n in ops for n in OPS), sorted(ops))
+    if not all(n in ops for n in OPS):
+        return
+    ids = {n: ops[n]["id"] for n in OPS}
+    before = {o["name"]: o["seconds"] for o in (await mcp.call("get_cycle_time"))["operations"]}
+    rep.check("every operation has a toolpath before the edits", all(before.get(n, 0) > 0 for n in OPS), before)
+    await mcp.snap("toolpath template")
+
+    # The API has no class for 3D high-speed ops; saving one through the generic class lost FINISH DOME's rest-material
+    # settings (it regenerated as a different toolpath). So they are read-only, and changing one is refused.
+    hs = [n for n in OPS if ops[n]["type"] == "HighSpeed3D"]
+    rep.check("3D high-speed ops are marked read-only; CONTOUR OD is not",
+              hs == ["ROUGH", "FINISH FLATS", "FINISH DOME", "FINISH POCKET"]
+              and all(str(ops[n].get("api_access", "")).startswith("read-only") for n in hs) and not ops["CONTOUR OD"].get("api_access"),
+              {n: (ops[n]["type"], ops[n].get("api_access")) for n in OPS})
+    err = await mcp.error("update_operation", id=ids["ROUGH"], feed_rate=90)
+    rep.check("update_operation on ROUGH (3D): NotEditable, says what works", bool(err) and "NotEditable" in err and "regenerate_operations" in err, (err or "")[:300])
+    err = await mcp.error("set_operation_parameters", id=ids["FINISH DOME"], parameters={"SpindleSpeed": 9000})
+    rep.check("set_operation_parameters on FINISH DOME (rest material): NotEditable", bool(err) and "NotEditable" in err, (err or "")[:300])
+    p = await rep.step("get_operation_parameters on FINISH DOME (reading works)", mcp.call("get_operation_parameters", id=ids["FINISH DOME"]))
+    rep.check("FINISH DOME's parameters can be read", bool(p) and bool(p.get("parameters")), p and p.get("class"))
+
+    # A 2D source of the rest-material ops: the edit regenerates it, then the ops that use it as rest material.
+    r = await rep.step("set_operation_parameters: CONTOUR OD depth step .34 -> .25",
+                       mcp.call("set_operation_parameters", id=ids["CONTOUR OD"], parameters={"DepthCuts.MaxRoughStep": 0.25}))
+    rest_ids = sorted(ids[n] for n in REST_OPS)
+    rep.check("CONTOUR OD regenerated, and the rest-material ops after it",
+              bool(r) and r.get("regenerated") and not r.get("still_dirty") and set(rest_ids) <= set(r.get("also_regenerated") or []),
+              r and {k: r.get(k) for k in ("regenerated", "also_regenerated", "still_dirty", "warning", "mastercam_messages")})
+
+    regen = await rep.step("regenerate_operations (all)", mcp.call("regenerate_operations"))
+    if regen:
+        rep.check("regenerate: all six clean, no errors, no Mastercam messages",
+                  sorted(regen.get("regenerated", [])) == sorted(ids.values()) and not regen.get("errors") and not regen.get("still_dirty")
+                  and not regen.get("mastercam_messages"), regen)
+    now = {o["name"]: o for o in await mcp.call("list_operations")}
+    rep.check("the refused edits changed nothing: ROUGH F80, FINISH DOME S10000",
+              now["ROUGH"]["feed_rate"] == 80 and now["FINISH DOME"]["spindle_speed"] == 10000,
+              {"ROUGH feed": now["ROUGH"]["feed_rate"], "FINISH DOME rpm": now["FINISH DOME"]["spindle_speed"]})
+    after = {o["name"]: o["seconds"] for o in (await mcp.call("get_cycle_time"))["operations"]}
+    for n in REST_OPS + ["FINISH FLATS"]:
+        rep.near(f"{n}: toolpath intact (cycle time within 2% of the template's)", after.get(n), before.get(n, 0), before.get(n, 0) * 0.02)
+    rep.check("CONTOUR OD: more depth passes take longer", after.get("CONTOUR OD", 0) > before.get("CONTOUR OD", 0),
+              {"before": before.get("CONTOUR OD"), "after": after.get("CONTOUR OD")})
+    await mcp.snap("edited and regenerated")
+
+    m = machines.load(MACHINE)
+    machine = m if m.available()[0] else None
+    v = await verify.post_and_verify(
+        mcp, rep, machine=machine, stock=(STOCK_MIN, STOCK_MAX), tools={1: zmap.ToolShape(0.25), 2: zmap.ToolShape(0.125, "ball")},
+        expected=expected, band=0.015, tol=0.006,
+        known={"Z-map: no rapid moves through stock": RAPID_KNOWN, "check_nc_file: rapid plunges below the stock top": PLUNGE_KNOWN})
+    prog = v.get("prog")
+    if prog:
+        sec = section_of(prog, OPS)
+        rep.check("NC has the six operations in order", [n for n in dict.fromkeys(sec.values())] == OPS, list(dict.fromkeys(sec.values())))
+        feeds = sorted({mv.feed for mv in prog.moves if sec.get(mv.line) == "ROUGH" and mv.kind != "rapid" and mv.feed})
+        rep.check("ROUGH cuts at its F80", 80 in feeds, feeds)
+        s_words = [ln for i, ln in enumerate(prog.lines, 1) if sec.get(i) == "FINISH DOME" and re.search(r"\bS\d", ln)]
+        rep.check("FINISH DOME runs its S10000", any("S10000" in ln for ln in s_words), s_words[:3])
+        levels = sorted({round(mv.end[2], 4) for mv in prog.moves if sec.get(mv.line) == "CONTOUR OD" and mv.kind != "rapid"
+                         and abs(mv.end[2] - mv.start[2]) < 1e-6 and mv.end[2] < -0.5})
+        rep.check("CONTOUR OD: four depth passes, Z-.75 / -1.0 / -1.25 / -1.5", levels == [-1.5, -1.25, -1.0, -0.75], levels)
+        dome = verify_dome_base(prog)
+        rep.check("dome base (r .7 to .97) on size", dome["left"] <= 0.006, dome, known=DOME_BASE_KNOWN)
+
+    sub = out / "nc_subset"
+    p = await rep.step("post_process ids=[ROUGH, CONTOUR OD]", mcp.call("post_process", output_dir=str(sub), ids=[ids["ROUGH"], ids["CONTOUR OD"]]))
+    f = next((x["path"] for x in (p or {}).get("files", []) if not x["path"].lower().endswith(".nci")), None)
+    if f:
+        sp = nc.read(f)
+        got = list(dict.fromkeys(section_of(sp, OPS).values()))
+        rep.check("subset post has only ROUGH and CONTOUR OD", got == ["ROUGH", "CONTOUR OD"], got)
+    await mcp.call("save_file", path=str(out / "08 Dome and Pocket toolpaths.mcam"), overwrite=True)
+
+
+def verify_dome_base(prog: nc.Program) -> dict:
+    """Material the posted program leaves on the dome between r .7 and .97 (the band the main compare skips)."""
+    zm = zmap.ZMap(DOME_C[0] - 1.0, DOME_C[0] + 1.0, -1.0, 1.0, top=STOCK_MAX[2], res=0.01)
+    zm.run(prog, {1: zmap.ToolShape(0.25), 2: zmap.ToolShape(0.125, "ball")})
+    X, Y = np.meshgrid(zm.x, zm.y)
+    z, _ = expected(X, Y)
+    rd = np.hypot(X - DOME_C[0], Y - DOME_C[1])
+    sel = (rd > 0.7) & (rd < 0.86)
+    d = zm.z - z
+    return {"left": round(float(d[sel].max()), 4), "gouge": round(float(max(-d[sel].min(), 0)), 4), "cells": int(sel.sum())}

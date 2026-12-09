@@ -34,8 +34,12 @@ async def post_and_verify(mcp: Mcp, rep: Report, *, machine: machines.Machine | 
                           stock: tuple[list[float], list[float]] | None = None, tools: dict[int, zmap.ToolShape] | None = None,
                           expected: Callable | None = None, res: float = 0.01, band: float = 0.015, tol: float = 0.002,
                           expect_post_errors: bool = False, title: str | None = None, setup_sheets: bool = True,
-                          zmap_offsets: set[str] | None = None, stock_top: Callable | None = None) -> dict:
-    """Post, review the NC (MCP check + independent checks), simulate, and write verification.html."""
+                          zmap_offsets: set[str] | None = None, stock_top: Callable | None = None,
+                          known: dict[str, str] | None = None) -> dict:
+    """Post, review the NC (MCP check + independent checks), simulate, and write verification.html.
+
+    known: check name -> why its failure is expected (a limit of the part's program, documented in its README)."""
+    known = known or {}
     out = rep.out
     title = title or rep.title
     result: dict = {}
@@ -59,7 +63,14 @@ async def post_and_verify(mcp: Mcp, rep: Report, *, machine: machines.Machine | 
                             stock_top_z=stock[1][2] if stock else None)
     result["review"] = review
     errs = [i for i in review.get("issues", []) if i["severity"] == "error"]
-    rep.check("check_nc_file: no errors" + (" (with this machine's travel)" if travel else ""), not errs, errs[:5])
+    # check_nc_file knows only the stock box: a 3D program's rapids down to levels it already cleared, or beside the
+    # block, read as plunges below the stock top. A part can mark those known; the Z-map checks rapids against real stock.
+    plunge_known = known.get("check_nc_file: rapid plunges below the stock top")
+    plunges = [i for i in errs if "below the stock top" in i["message"]] if plunge_known else []
+    rest = [i for i in errs if i not in plunges]
+    rep.check("check_nc_file: no errors" + (" (with this machine's travel)" if travel else ""), not rest, rest[:5])
+    if plunges:
+        rep.check("check_nc_file: rapid plunges below the stock top", False, {"count": len(plunges), "first": plunges[:3]}, plunge_known)
     rep.check("program ends (M30/M2)", bool({30, 2} & prog.mcodes), sorted(prog.mcodes))
     rep.check("every tool change has G43 with its own H", all(prog.h_numbers.get(t) == {t} for t in set(prog.tools)),
               {t: sorted(prog.h_numbers.get(t, [])) for t in set(prog.tools)})
@@ -89,9 +100,9 @@ async def post_and_verify(mcp: Mcp, rep: Report, *, machine: machines.Machine | 
         rec.save(out / "material_removal.gif", title)
         zres = zm.compare(expected, band=band, tol=tol)
         result["zmap"] = zres
-        rep.check("Z-map: no gouges", zres["gouge_cells"] == 0, {k: zres[k] for k in ("gouge_cells", "worst_gouge")})
-        rep.check("Z-map: no material left", zres["left_cells"] == 0, {k: zres[k] for k in ("left_cells", "worst_left")})
-        rep.check("Z-map: no rapid moves through stock", not zres["rapid_hits"], zres["rapid_hits"])
+        rep.check("Z-map: no gouges", zres["gouge_cells"] == 0, {k: zres[k] for k in ("gouge_cells", "worst_gouge")}, known.get("Z-map: no gouges"))
+        rep.check("Z-map: no material left", zres["left_cells"] == 0, {k: zres[k] for k in ("left_cells", "worst_left")}, known.get("Z-map: no material left"))
+        rep.check("Z-map: no rapid moves through stock", not zres["rapid_hits"], zres["rapid_hits"], known.get("Z-map: no rapid moves through stock"))
         np.save(out / "zmap.npy", zm.z.astype(np.float32))
 
     docs: dict[str, str] = {}

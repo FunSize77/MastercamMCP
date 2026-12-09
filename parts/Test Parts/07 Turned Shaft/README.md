@@ -1,6 +1,7 @@
 # 07 Turned Shaft
 
-A turned shaft (inch), modeled in Mastercam through the MCP. Its lathe toolpaths come later.
+A turned shaft (inch), modeled in Mastercam through the MCP, then its lathe toolpath template (built in Mastercam, see
+[TEMPLATE.md](TEMPLATE.md)) regenerated, posted and checked against the design.
 
 Machine: none yet. The lathe test machine is still to come.
 
@@ -35,8 +36,21 @@ Fixed in the add-in and confirmed by the live run of 2026-12-01:
   `list_solids` now takes the normal from the face's outer boundary loop.
 * After a boolean remove, Mastercam still listed the used-up drill body, with no faces. It is now left out.
 
-Still open: lathe stock (`set_stock` sets mill stock only) and the lathe toolpaths. [TEMPLATE.md](TEMPLATE.md) says
-how to build the toolpath template the next test will use.
+Still open: lathe stock (`set_stock` sets mill stock only; the template's bar and chuck were set in Mastercam).
+
+## Toolpaths
+
+Needs the Lathe license: the test reads the license level from `get_part_info` and stops with a note without it.
+
+* The API has no lathe operation classes. `list_operations`, `regenerate_operations`, `post_process` and
+  `get_cycle_time` work on lathe ops through `OpData` (`api_access: limited`); changing one is refused with
+  `NotEditable`. Regenerating all seven leaves the posted program unchanged line for line.
+* The posted program is read by the harness's own lathe reader (`_harness/lathe.py`): tools and offsets, G96 with a G50
+  clamp, feed per rev, the drill depth with its tip, the G76 thread, the groove and the cutoff. A turned-profile model
+  (blade widths, facing passes, rapids into stock) finds no gouge and nothing left on any finished diameter.
+* Known: the first G76 block's P word ends in 29. A Fanuc control reads that as the tool angle (60 here), so check the
+  post before running it. The Ø.6 relief ramps in from Ø.75 to Z-1.15 (the 35° insert's approach) instead of stepping
+  down at Z-1.0; the thread ends at Z-1.0.
 
 ## Results
 

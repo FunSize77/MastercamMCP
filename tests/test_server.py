@@ -412,3 +412,68 @@ def test_solid_tools_forward_args(fake):
         assert b["args"] == {"operation": "remove", "target": 14, "tools": [20]}
 
     run(go)
+
+
+def test_regenerate_waits_for_mastercam_and_reports_ops_left_dirty(fake, tmp_path, monkeypatch):
+    fake.ops = [
+        {"id": 1, "name": "FACE", "dirty": True},
+        {"id": 2, "name": "ROUGH", "dirty": False},
+        {"id": 3, "name": "FINISH", "dirty": True, "broken": True},
+    ]
+    r = workflows.regenerate(fake, stall=0, poll=0)
+    assert r["regenerated"] == [1, 2] and r["still_dirty"] == [3]
+    assert r["errors"] == [{"id": 3, "name": "FINISH", "error": "still dirty after regenerating (see Mastercam's messages)"}]
+    assert [c for c, _ in fake.calls][:2] == ["regenerate_operations", "operation_status"]
+    # the dialog Mastercam raised in the background is reported, and the watcher is told to stop at the end
+    assert [m["text"] for m in r["mastercam_messages"]] == ["Toolpath regeneration failed: FINISH"]
+    assert fake.calls[-1] == ("operation_status", {"finish": True})
+
+    # post_process regenerates dirty operations with Mastercam's command before posting
+    monkeypatch.delenv("MCAM_MCP_ALLOWED_DIRS", raising=False)
+    fake.ops[2].pop("broken")
+    fake.file = str(tmp_path / "a.mcam")
+    fake.calls.clear()
+    out = structured(run(_call, create_server(fake), "post_process", {"output_dir": str(tmp_path)}))
+    commands = [c for c, _ in fake.calls]
+    assert out["files"] and commands.index("regenerate_operations") < commands.index("post_operations")
+    assert fake.calls[0][1] == {"only_dirty": True} and not fake.ops[2]["dirty"]
+
+
+def test_editing_a_2d_operation_regenerates_in_the_call_and_3d_ones_are_refused(fake):
+    fake.ops = [
+        {"id": 1, "name": "CONTOUR", "dirty": False, "type": "Contour"},
+        {"id": 2, "name": "FINISH DOME", "dirty": False, "type": "HighSpeed3D"},
+    ]
+    server = create_server(fake)
+    r = structured(run(_call, server, "set_operation_parameters", {"id": 1, "parameters": {"Linking.Depth": -0.5}}))
+    assert r["regenerated"] and "regenerate_operations" not in [c for c, _ in fake.calls]
+
+    res = run(_call, server, "set_operation_parameters", {"id": 2, "parameters": {"StepDown": 0.01}})
+    assert isinstance(res, Exception) or is_error(res)
+    assert "regenerate_operations" not in [c for c, _ in fake.calls]
+
+
+def test_regenerate_waits_for_rest_material_operations_their_sources_make_dirty(fake):
+    # 08's layout: FINISH DOME and FINISH POCKET use the roughing ops as rest-material sources.
+    def ops():
+        return [
+            {"id": 1, "name": "ROUGH", "dirty": False, "type": "HighSpeed3D"},
+            {"id": 2, "name": "CONTOUR OD", "dirty": False, "type": "Contour"},
+            {"id": 3, "name": "FINISH DOME", "dirty": False, "type": "HighSpeed3D", "rest_of": [1, 2]},
+            {"id": 4, "name": "FINISH POCKET", "dirty": False, "type": "HighSpeed3D", "rest_of": [1, 2, 3]},
+        ]
+
+    # Without the add-in marking them, one pass leaves the dependents dirty; the server sees that and says so.
+    fake.ops, fake.regen_misses_dependents = ops(), True
+    r = workflows.regenerate(fake, [1], stall=0, poll=0)
+    assert r["regenerated"] == [1] and r["still_dirty"] == [3, 4]
+
+    # With them in the same pass, everything comes clean and the dependents are reported.
+    fake.ops, fake.regen_misses_dependents = ops(), False
+    r = workflows.regenerate(fake, [1], stall=0, poll=0)
+    assert r["regenerated"] == [1] and r["also_regenerated"] == [3, 4] and not r["still_dirty"]
+
+    # Editing the 2D source regenerates it in the call; the server then regenerates the ops that use it.
+    fake.ops = ops()
+    r = structured(run(_call, create_server(fake), "set_operation_parameters", {"id": 2, "parameters": {"DepthCuts.MaxRoughStep": 0.25}}))
+    assert r["regenerated"] and r["also_regenerated"] == [3, 4] and not any(o["dirty"] for o in fake.ops)

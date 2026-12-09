@@ -1,4 +1,5 @@
-"""07 Turned Shaft (inch): a lathe part modeled in Mastercam with the MCP's solid tools and checked against its design."""
+"""07 Turned Shaft (inch): a lathe part modeled in Mastercam with the MCP's solid tools and checked against its design,
+then its lathe toolpath template regenerated, posted and the NC checked against the design."""
 
 from __future__ import annotations
 
@@ -7,7 +8,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from _harness import solid  # noqa: E402
+from _harness import lathe, solid  # noqa: E402
 from _harness.live import Mcp, Report, ids_of  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
@@ -20,6 +21,13 @@ OBJECTIVES = [
     "(a torus) and which way each shoulder faces.",
     "Model the bar stock (Ø2.0, Z+.05 to Z-3.5) as its own solid on a PART STOCK level.",
     "The model matches the design and an independent reference model: 19 faces, the box, and the volume.",
+    "Open the lathe toolpath template built in Mastercam (template/, see TEMPLATE.md): list_operations shows the seven "
+    "lathe operations, marked as limited (the API has no lathe classes).",
+    "Editing a lathe operation's parameters is refused with a NotEditable error that says what does work.",
+    "regenerate_operations regenerates every lathe operation; the cycle times and the posted program do not change.",
+    "The posted program, read independently: tools and offsets, constant surface speed with a spindle clamp, feed per rev, "
+    "the drill depth, the G76 thread, the groove and the cutoff, and a turned profile with every diameter on size.",
+    "post_process with ids posts only those lathe operations.",
 ]
 
 # Design (inch), turned about Z, Z0 = the front face. Profile as (radius, depth below Z0):
@@ -127,3 +135,126 @@ async def run(mcp: Mcp, rep: Report) -> None:
     rep.near("volume vs the reference model (same tessellation)", vol, rvol, rvol * 0.0005)
     rep.check("box matches the reference model", solid.near(lo, rlo, 1e-3) and solid.near(hi, rhi, 1e-3), {"model": (lo, hi), "reference": (rlo, rhi)})
     await mcp.call("open_file", path=str(out / "07 Turned Shaft.mcam"))
+
+    await toolpaths(mcp, rep)
+
+
+# ---------------------------------------------------------------- toolpaths (the template built in Mastercam's UI)
+TEMPLATE = HERE / "template" / "07 Turned Shaft template.mcam"
+OPS = ["FACE", "ROUGH OD", "FINISH OD", "DRILL", "GROOVE", "THREAD", "CUTOFF"]
+TOOLS = {"FACE": 1, "ROUGH OD": 1, "FINISH OD": 2, "DRILL": 5, "GROOVE": 4, "THREAD": 6, "CUTOFF": 7}
+BLADE = 0.125            # groove insert and cutoff blade width; the post gives their reference (-Z) corner
+# The finished part's straight diameters (z from, z to, diameter). Chamfers and the fillet are not compared: there the
+# programmed point (the insert's imaginary tip) is off the surface by up to the nose radius.
+DIAMETERS = [(-0.05, -1.0, 0.75), (-1.18, -1.875, 1.25), (-2.03, -2.3, 1.75), (-2.3, -2.425, 1.55), (-2.425, -2.75, 1.75)]
+RELIEF = (-1.0, -1.15, 0.6)
+RELIEF_KNOWN = ("The 35 degree finishing insert cannot plunge square into the thread relief: it ramps in, so the Ø.6 starts "
+                "at about Z-1.09 instead of Z-1.0. The thread ends at Z-1.0, so the part is not affected.")
+G76_ANGLE_KNOWN = ("The first G76 block's last two digits are the tool angle on a Fanuc control (60 for a 60 degree thread). "
+                   "The template's post writes 29. Check the thread parameters and the post before running it.")
+UNSTABLE = ("DATE=", "NC FILE", "MCAM FILE")   # header lines that change from one post to the next
+
+
+def body(path: str) -> list[str]:
+    return [ln for ln in Path(path).read_text(encoding="utf-8", errors="replace").splitlines() if not any(u in ln.upper() for u in UNSTABLE)]
+
+
+async def post(mcp: Mcp, rep: Report, folder: Path, ids: list[int] | None = None) -> str | None:
+    p = await rep.step(f"post_process to {folder.name}", mcp.call("post_process", output_dir=str(folder), ids=ids))
+    files = [x["path"] for x in (p or {}).get("files", []) if not x["path"].lower().endswith(".nci")]
+    rep.check(f"{folder.name}: one NC file, no post errors", len(files) == 1 and not (p or {}).get("post_errors"),
+              p and {k: p.get(k) for k in ("files", "post_errors", "warning", "mastercam_messages")})
+    return files[0] if files else None
+
+
+async def toolpaths(mcp: Mcp, rep: Report) -> None:
+    out = rep.out
+    await mcp.call("open_file", path=str(TEMPLATE))
+    info = await mcp.call("get_part_info")
+    level = str(info.get("license_level") or "")
+    if not rep.check("the lathe template opens under a Lathe license", "lathe" in level.lower(),
+                     level or "license_level not reported (the add-in is older than this test)"):
+        rep.note("Without a Lathe license Mastercam opens the file as Design and regenerates none of its lathe operations: "
+                 "the toolpath checks were skipped.")
+        return
+    ops = {o["name"]: o for o in await mcp.call("list_operations")}
+    rep.check("template: the seven lathe operations, found by name", all(n in ops for n in OPS), sorted(ops))
+    if not all(n in ops for n in OPS):
+        return
+    ids = {n: ops[n]["id"] for n in OPS}
+    rep.check("each is a lathe type with its tool", all(ops[n]["type"].startswith("Lathe") and ops[n]["tool"]["number"] == TOOLS[n] for n in OPS),
+              {n: (ops[n]["type"], ops[n]["tool"]["number"]) for n in OPS})
+    rep.check("each is marked limited (list, regenerate, post, cycle time)", all(str(ops[n].get("api_access", "")).startswith("limited") for n in OPS),
+              {n: ops[n].get("api_access") for n in OPS})
+    await mcp.snap("lathe toolpath template")
+
+    err = await mcp.error("set_operation_parameters", id=ids["ROUGH OD"], parameters={"FeedRate": 0.015})
+    rep.check("set_operation_parameters on a lathe op: NotEditable, says what works", bool(err) and "NotEditable" in err and "regenerate_operations" in err, (err or "")[:300])
+    err = await mcp.error("update_operation", id=ids["FINISH OD"], feed_rate=0.005)
+    rep.check("update_operation on a lathe op: NotEditable", bool(err) and "NotEditable" in err, (err or "")[:300])
+
+    before = {o["name"]: o["seconds"] for o in (await mcp.call("get_cycle_time"))["operations"]}
+    first = await post(mcp, rep, out / "nc_template")
+    regen = await rep.step("regenerate_operations (all)", mcp.call("regenerate_operations"))
+    if regen:
+        rep.check("regenerate: all seven lathe ops clean, no errors, no Mastercam messages",
+                  sorted(regen.get("regenerated", [])) == sorted(ids.values()) and not regen.get("errors") and not regen.get("still_dirty")
+                  and not regen.get("mastercam_messages"), regen)
+    after = {o["name"]: o["seconds"] for o in (await mcp.call("get_cycle_time"))["operations"]}
+    rep.check("cycle times unchanged by the regenerate", all(abs(after.get(n, 0) - before.get(n, -1)) < 0.05 for n in OPS), {"before": before, "after": after})
+    ncfile = await post(mcp, rep, out / "nc")
+    if not (first and ncfile):
+        return
+    rep.check("the regenerated program is the template's, line for line", body(first) == body(ncfile),
+              {"lines": [len(body(first)), len(body(ncfile))]})
+
+    prog = lathe.read(ncfile, OPS)
+    rep.check("NC has the seven operations in order", [o for _, o in prog.ops] == OPS, [o for _, o in prog.ops])
+    rep.check("tools called T0101 T0202 T0505 T0404 T0606 T0707 (offset = tool)", prog.tools == [1, 2, 5, 4, 6, 7]
+              and all(prog.offsets[t] == {t} for t in prog.tools), {"tools": prog.tools, "offsets": {t: sorted(v) for t, v in prog.offsets.items()}})
+    rep.check("program ends M30", 30 in prog.mcodes, sorted(prog.mcodes))
+    css = [o for o in OPS if any(96 in [int(g) for g in w["G"]] for w in prog.words(o))]
+    clamp = {o: [w["S"] for w in prog.words(o, "S") if 50 in [int(g) for g in w["G"]]] for o in css}
+    rep.check("every constant-surface-speed op (G96) clamps the spindle first (G50 S)", bool(css) and all(clamp[o] for o in css), clamp)
+    g99 = any(99 in [int(g) for g in w["G"]] for w in prog.words())
+    feeds = sorted({m.feed for m in prog.moves if m.kind != "rapid" and m.feed})
+    rep.check("feeds are per rev (G99), all between .001 and .02", g99 and feeds and feeds[0] >= 0.001 and feeds[-1] <= 0.02, {"G99": g99, "feeds": feeds})
+
+    drill = prog.section("DRILL")
+    rep.check("DRILL stays on the centreline (X0)", bool(drill) and all(abs(m.end[0]) < 1e-6 for m in drill), sorted({m.end[0] * 2 for m in drill}))
+    rep.near("DRILL depth: the point at Z-.8627 (.75 full diameter + 118 degree point)", min((m.end[1] for m in drill), default=None), -(0.75 + TIP), 0.0005)
+    pecks = [m for m in drill if m.kind == "line" and m.end[1] < m.start[1]]
+    rep.check("DRILL pecks (more than one feed in)", len(pecks) >= 3, len(pecks))
+
+    g76 = prog.words("THREAD", "F")
+    t = g76[0] if g76 else {}
+    rep.check("THREAD: G76 to Z-1.0, pitch .1 (10 TPI)", bool(t) and abs(t.get("Z", 0) + 1.0) < 1e-6 and abs(t.get("F", 0) - 0.1) < 1e-6, t)
+    rep.near("THREAD: minor diameter (3/4-10 external)", t.get("X"), 0.6309, 0.005)
+    rep.near("THREAD: thread height P in .0001 = (Ø.75 - minor)/2", t.get("P"), round((0.75 - t.get("X", 0)) / 2 * 10000), 1)
+    first_g76 = next((w for w in prog.words("THREAD", "P") if "X" not in w), {})
+    angle = int(first_g76.get("P", 0)) % 100 if first_g76 else None
+    rep.check("THREAD: G76 tool angle 60", angle == 60, {"first block P": first_g76.get("P")}, known=G76_ANGLE_KNOWN)
+
+    groove = prog.section("GROOVE")
+    rep.check("GROOVE plunges to Ø1.55 at Z-2.425 (blade covers to Z-2.3)", any(abs(m.end[0] * 2 - 1.55) < 1e-4 and abs(m.end[1] + 2.425) < 1e-4 for m in groove),
+              [(round(m.end[0] * 2, 4), m.end[1]) for m in groove])
+    cut = prog.section("CUTOFF")
+    rep.check("CUTOFF feeds past the centre at Z-2.875 (blade face at Z-2.75)",
+              any(m.kind == "line" and m.end[0] < 0 and abs(m.end[1] + 2.875) < 1e-4 for m in cut), [(round(m.end[0] * 2, 4), m.end[1]) for m in cut])
+
+    prof = lathe.Profile(STOCK_R, STOCK_Z[0], STOCK_Z[1])
+    prof.run(prog, {1: 0.0, 2: 0.0, 4: BLADE, 7: BLADE}, facing_ops={"FACE"})
+    res = prof.compare(DIAMETERS, band=0.035, tol=0.001)
+    rep.check("turned profile: every diameter on size (within .001 on radius), no gouge", res["gouge_z"] == 0 and res["left_z"] == 0,
+              {k: res[k] for k in ("z_checked", "gouge_z", "left_z", "worst_gouge", "worst_left")})
+    rep.check("turned profile: no rapid through the bar", not res["rapid_hits"], res["rapid_hits"])
+    rep.check("faced to Z0 (nothing left in front of the face)", prof.diameter_at(0.01) == 0 and prof.diameter_at(0.045) == 0,
+              [prof.diameter_at(0.01), prof.diameter_at(0.045)])
+    rel = prof.compare([RELIEF], band=0.0, tol=0.001)
+    rep.check("thread relief Ø.6 from Z-1.0 to Z-1.15", rel["left_z"] == 0 and rel["gouge_z"] == 0, rel["diameters"], known=RELIEF_KNOWN)
+
+    sub = await post(mcp, rep, out / "nc_subset", ids=[ids["FACE"], ids["ROUGH OD"]])
+    if sub:
+        got = [o for _, o in lathe.read(sub, OPS).ops]
+        rep.check("subset post has only FACE and ROUGH OD", got == ["FACE", "ROUGH OD"], got)
+    await mcp.call("save_file", path=str(out / "07 Turned Shaft toolpaths.mcam"), overwrite=True)

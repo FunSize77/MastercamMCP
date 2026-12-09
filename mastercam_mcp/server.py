@@ -625,13 +625,15 @@ def create_server(bridge: Transport | None = None, tools: str | None = None) -> 
         length_offset: Annotated[int | None, Field(ge=0)] = None,
         diameter_offset: Annotated[int | None, Field(ge=0)] = None,
     ) -> dict:
-        """Change an operation's name, spindle speed, feeds or H/D offset numbers (then it is regenerated)."""
-        return await call(
+        """Change an operation's name, spindle speed, feeds or H/D offset numbers (then it is regenerated, with the
+        rest-material operations that use it). Lathe and 3D high-speed operations are refused (NotEditable)."""
+        r = await call(
             "update_operation",
             {"id": id, "name": name, "spindle_speed": spindle_speed, "feed_rate": feed_rate, "plunge_rate": plunge_rate, "retract_rate": retract_rate, "locked": locked,
              "length_offset": length_offset, "diameter_offset": diameter_offset},
             timeout=LONG,
         )
+        return await run_sync(lambda: workflows.finish_edit(get_bridge(), r))
 
     @tool()
     async def create_toolpath_group(
@@ -682,8 +684,9 @@ def create_server(bridge: Transport | None = None, tools: str | None = None) -> 
         ids: Annotated[list[int] | None, Field(description="Operation ids (default: all)")] = None,
         only_dirty: bool = False,
     ) -> dict:
-        """Recalculate toolpaths. Returns regenerated ids, per-operation errors, and anything still dirty."""
-        return await call("regenerate_operations", {"ids": ids, "only_dirty": only_dirty}, timeout=LONG)
+        """Recalculate toolpaths with Mastercam's own regenerate (lathe and 3D operations included) and wait for it.
+        Any other dirty operation is regenerated too. Returns regenerated ids, per-operation errors, and anything still dirty."""
+        return await run_sync(lambda: workflows.regenerate(get_bridge(), ids, only_dirty))
 
     @tool(read_only=True)
     async def get_cycle_time(ids: Annotated[list[int] | None, Field(description="Operation ids (default: all)")] = None) -> dict:
@@ -945,8 +948,11 @@ def create_server(bridge: Transport | None = None, tools: str | None = None) -> 
         id: int,
         parameters: Annotated[dict, Field(description='{"Linking.Depth": -0.5, "DepthCuts.Enabled": true, "CutterComp.Type": "control", ...}')],
     ) -> dict:
-        """Change any operation parameters by path, then regenerate the operation."""
-        return await call("set_operation_parameters", {"id": id, "parameters": parameters}, timeout=LONG)
+        """Change any operation parameters by path, then regenerate it and the rest-material operations that use it.
+        Lathe and 3D high-speed operations are refused (NotEditable): the API has no class for them, and saving one
+        through the generic class loses its own settings. list_operations marks them with api_access."""
+        r = await call("set_operation_parameters", {"id": id, "parameters": parameters}, timeout=LONG)
+        return await run_sync(lambda: workflows.finish_edit(get_bridge(), r))
 
     # ------------------------------------------------------------------ outputs
     @tool()
@@ -957,6 +963,8 @@ def create_server(bridge: Transport | None = None, tools: str | None = None) -> 
     ) -> dict:
         """Post-process toolpaths to G-code with the machine group's post. Regenerates dirty operations first."""
         d = None if output_dir is None else str(await run_sync(lambda: check_path(output_dir)))
+        # Regenerate the way Mastercam's toolbar does first: the add-in's own fallback cannot do lathe or rest-material ops.
+        await run_sync(lambda: workflows.regenerate(get_bridge(), ids, only_dirty=True))
         return workflows.flag_post_errors(await call("post_operations", {"output_dir": d, "ids": ids, "also_nci": also_nci}, timeout=LONG))
 
     @tool()

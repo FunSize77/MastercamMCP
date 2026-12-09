@@ -1,7 +1,7 @@
 # 07 Turned Shaft: building the toolpath template
 
 The test models the shaft. You program it once in Mastercam, the normal way. Afterwards the test opens your file,
-changes parameters through the MCP, regenerates, posts and checks the NC against the design. About 20–30 minutes.
+checks that lathe ops can't be edited through the MCP, regenerates, posts and checks the NC against the design. About 20–30 minutes.
 
 ## Start
 

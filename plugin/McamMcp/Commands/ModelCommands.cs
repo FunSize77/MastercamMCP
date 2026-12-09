@@ -25,7 +25,7 @@ namespace McamMcp.Commands
         public static object? GetState(Args a)
         {
             var geo = SearchManager.GetGeometry() ?? Array.Empty<Geometry>();
-            var ops = SearchManager.GetOperations() ?? Array.Empty<Operation>();
+            var ops = OperationCommands.AllIds();
             var mg = Try(() => GroupManager.GetActiveMachineGroup());
             var g = Try(() => GroupManager.GetActiveGroup());
             return new Result
@@ -47,7 +47,7 @@ namespace McamMcp.Commands
                 ["entities"] = geo.Length,
                 ["selected_entities"] = geo.Count(x => x.Selected),
                 ["operations"] = ops.Length,
-                ["dirty_operations"] = ops.Where(o => o.Dirty).Select(o => o.GetOperationID()).ToList(),
+                ["dirty_operations"] = ops.Where(OperationCommands.IsDirty).ToList(),
                 ["tools"] = (SearchManager.GetTools() ?? Array.Empty<Tool>()).Length,
             };
         }
@@ -409,8 +409,8 @@ namespace McamMcp.Commands
                     int id = OperationsManager.CopyOperation(op, g);
                     var copy = id > 0 ? SearchManager.GetOperation(id) : null;
                     if (copy is null || copy.GroupNumber != g.ID) throw new CommandException($"Could not move operation {old} to group {g.ID}", "CommandFailed");
-                    copy.Name = op.Name;
-                    copy.Commit();
+                    // A generic-class operation (3D high speed) loses its own settings on commit; its copy keeps the name anyway.
+                    if (!OperationCommands.GenericOp(copy)) { copy.Name = op.Name; copy.Commit(); }
                     copy.Regenerate();
                     if (!op.Delete()) throw new CommandException($"Operation {old} was copied to group {g.ID} as {id} but the original could not be deleted", "CommandFailed");
                     moved[old.ToString()] = id;
@@ -439,7 +439,8 @@ namespace McamMcp.Commands
                 int id = OperationsManager.CopyOperation(op, g);
                 var copy = id > 0 ? SearchManager.GetOperation(id) : null;
                 if (copy is null) throw new CommandException($"Mastercam did not copy operation {op.GetOperationID()}", "CommandFailed");
-                if (suffix.Length > 0) { copy.Name = op.Name + suffix; copy.Commit(); }
+                // Renaming means a commit, which loses a generic-class (3D high speed) operation's own settings: keep its name.
+                if (suffix.Length > 0 && !OperationCommands.GenericOp(copy)) { copy.Name = op.Name + suffix; copy.Commit(); }
                 copy.Regenerate(); // copies come out dirty
                 made.Add(id);
             }

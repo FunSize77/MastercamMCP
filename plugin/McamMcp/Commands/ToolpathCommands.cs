@@ -823,7 +823,7 @@ namespace McamMcp.Commands
         [Command("get_operation_parameters", Description = "Every parameter group of an operation (linking, cut params, depth cuts, cutter comp, lead in/out, ...) with current values. Args: id, path (optional, e.g. 'DepthCuts').")]
         public static object? GetOperationParameters(Args a)
         {
-            var op = SearchManager.GetOperation(a.Int("id")) ?? throw new CommandException($"Operation {a.Int("id")} not found", "NotFound");
+            var op = OperationCommands.EditableOp(a.Int("id"), write: false);
             object target = op;
             if (a.OptString("path") is { } path) target = ParameterPaths.Get(op, path) ?? throw new CommandException($"'{path}' is null", "NotFound");
             return new Result
@@ -837,22 +837,16 @@ namespace McamMcp.Commands
         [Command("set_operation_parameters", Description = "Set any operation parameters by path, then regenerate. Args: id, parameters {\"Linking.Depth\": -0.5, \"DepthCuts.Enabled\": true, \"CutterComp.Type\": \"CutterCompControl\", ...} (names as in get_operation_parameters; case/underscores ignored; enums by name). A locked operation is refused.")]
         public static object? SetOperationParameters(Args a)
         {
-            var op = SearchManager.GetOperation(a.Int("id")) ?? throw new CommandException($"Operation {a.Int("id")} not found", "NotFound");
+            var op = OperationCommands.EditableOp(a.Int("id"));
             if (!a.Has("parameters")) throw new CommandException("Missing 'parameters'", "ArgumentError");
             OperationCommands.RequireUnlocked(op);
             var applied = ParameterPaths.Apply(op, a.Raw.GetProperty("parameters"));
             NoStockPreview(op);
             if (!CommitOp(op))
                 throw new CommandException("Mastercam rejected the changes", "CommitFailed");
-            op.MarkDirty();
-            bool regenerated = op.Regenerate();
-            OperationsManager.RefreshOperationsManager(true);
-            var fresh = SearchManager.GetOperation(op.GetOperationID()) ?? op; // 'op' still reports pre-regeneration Dirty
-            var r = OperationCommands.Describe(fresh);
+            var r = OperationCommands.Describe(op);
             r["parameters_set"] = applied;
-            r["regenerated"] = regenerated && !fresh.Dirty;
-            if (!regenerated || fresh.Dirty)
-                r["warning"] = "The parameters were saved but the toolpath did not regenerate; see messages for Mastercam's reason.";
+            OperationCommands.RegenerateEdited(op, r);
             return r;
         }
 

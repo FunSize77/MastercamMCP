@@ -20,6 +20,9 @@ namespace McamMcp.Commands
             var r = Summary();
             r["levels"] = Levels(onlyWithGeometry: true);
             r["machine_groups"] = MachineCommands.DescribeMachineGroups();
+            // The license level this file opened under: a lathe file opened without a Lathe license reads as Design,
+            // and Mastercam then regenerates none of its lathe operations.
+            r["license_level"] = SystemCommands.Safe(() => Configuration.GetProductLevel())?.ToString();
             return r;
         }
 
@@ -28,7 +31,7 @@ namespace McamMcp.Commands
             var geo = SearchManager.GetGeometry() ?? Array.Empty<Geometry>();
             var counts = geo.GroupBy(g => GeometryKind(g)).OrderBy(g => g.Key)
                 .ToDictionary(g => g.Key, g => (object?)g.Count());
-            var ops = SearchManager.GetOperations() ?? Array.Empty<Operation>();
+            var ops = OperationCommands.AllIds();
             return new Result
             {
                 ["file"] = Paths.CurrentFile(),
@@ -37,7 +40,7 @@ namespace McamMcp.Commands
                 ["entities_by_type"] = counts,
                 ["extents"] = Extents(),
                 ["operation_count"] = ops.Length,
-                ["dirty_operation_count"] = ops.Count(o => o.Dirty),
+                ["dirty_operation_count"] = ops.Count(OperationCommands.IsDirty),
             };
         }
 

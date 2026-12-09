@@ -22,6 +22,7 @@ class FakeMastercam:
         self.tmp = tmp
         self.calls: list[tuple[str, dict]] = []
         self.file: str | None = None
+        self.regen_misses_dependents = False  # True: an add-in without the dependents fix
         self.machine_groups: list[dict] = []
         self.ops: list[dict] = []
         self.fail: dict[str, BridgeError] = {}
@@ -75,9 +76,47 @@ class FakeMastercam:
         return [op["tool"] for op in self.ops][:1]
 
     def cmd_regenerate_operations(self, ids=None, only_dirty=False):
+        # Like Mastercam's own command: starts, and the operations come clean while the caller polls operation_status.
+        pending = [o["id"] for o in self.ops if (ids is None or o["id"] in ids) and (o["dirty"] or not only_dirty)]
+        sources = [i for i, o in enumerate(self.ops) if o["id"] in pending or o["dirty"]]
+        if sources and not self.regen_misses_dependents:
+            # Like the add-in: the 3D operations after the first dirty one go in the same pass.
+            first = min(sources)
+            for o in self.ops[first + 1:]:
+                if o.get("type") == "HighSpeed3D":
+                    o["dirty"] = True
         for op in self.ops:
-            op["dirty"] = False
-        return {"regenerated": [o["id"] for o in self.ops], "errors": [], "still_dirty": []}
+            op["regenerating"] = op["dirty"] or op["id"] in pending
+        return {"started": True, "pending": pending, "also_regenerating": [o["id"] for o in self.ops if o["dirty"] and o["id"] not in pending],
+                "locked_skipped": [], "not_found": []}
+
+    def cmd_set_operation_parameters(self, id, parameters):
+        # 2D operations regenerate in the call; 3D high-speed ones are refused (the API saves them through a generic class).
+        op = next(o for o in self.ops if o["id"] == id)
+        if op.get("type") == "HighSpeed3D":
+            raise BridgeError("NotEditable", f"Operation {id} cannot be changed through the API")
+        out = {"id": id, "name": op["name"], "parameters_set": list(parameters), "regenerated": True}
+        for o in self.ops:  # rest-material operations that use it as a source are now dirty
+            if id in o.get("rest_of", []):
+                o["dirty"] = out["regenerate_pending"] = True
+        return out
+
+    def cmd_operation_status(self, ids=None, finish=False):
+        out, dialogs = [], []
+        for o in self.ops:
+            if ids is None or o["id"] in ids:
+                if o.pop("regenerating", False):
+                    if o.get("broken"):
+                        dialogs.append({"title": "Mastercam", "text": f"Toolpath regeneration failed: {o['name']}",
+                                        "buttons": ["OK"], "action": "clicked OK"})
+                    else:
+                        o["dirty"] = False
+                        # Mastercam dirties the rest-material operations that use it; one pass leaves those.
+                        for d in self.ops:
+                            if o["id"] in d.get("rest_of", []) and not d.get("regenerating"):
+                                d["dirty"] = True
+                out.append({"id": o["id"], "name": o["name"], "dirty": o["dirty"], "locked": False})
+        return {"operations": out, "dialogs": dialogs}
 
     def cmd_save_file(self, path=None, overwrite=False):
         if path and Path(path).exists() and not overwrite:

@@ -20,6 +20,27 @@ Facts measured live on Mastercam 2027 Update 1 that the structured tools work ar
 * `OperationsManager.MoveOperation(op, group)` and moving after an operation in another group report success and do
   nothing; copy into the group and delete the original instead.
 * Copied operations come out dirty: regenerate them.
+* The API's `Operation` class only covers mill operations. `SearchManager.GetOperations()` skips lathe operations and
+  `GetOperation(id)` returns null for them; `SearchManager.GetOperationIDs(true)` and `GetOperationData(id)` (`OpData`)
+  see every operation. `list_operations`, `regenerate_operations`, `post_process` and `get_cycle_time` use those, so
+  lathe operations are listed (`api_access: limited`), regenerated and posted, but their parameters can only be changed
+  in Mastercam. Lathe feeds are per revolution (`feed_per_rev`).
+* `Operation.Regenerate()` wipes OptiRough operations that use rest material. `regenerate_operations` runs Mastercam's
+  own "regenerate all dirty operations" command instead: it finishes on background threads after the add-in call
+  returns, so the server polls until the operations are clean, and any other dirty operation is regenerated too.
+  A dialog it raises (e.g. a regeneration error) comes up when no command is running, so the add-in keeps a
+  background dialog watcher on until the regenerate is done and returns those dialogs as `mastercam_messages`. An
+  operation can come back clean after such an error: read the messages, not only `still_dirty`.
+* One pass of that command rebuilds only what is dirty when it starts. Rebuilding a source dirties the rest-material
+  operations that use it, and that pass leaves them; with a dirty source left unselected it fails them ("Source operation
+  requires regeneration"). So `regenerate_operations` also marks dirty the 3D operations after the first dirty one,
+  selects exactly the dirty operations, and the server waits on every operation in the file.
+* The API has no class for 3D high-speed operations (OptiRough, OptiRest...) and hands them out as the generic
+  `ChainBasedOperation`. Committing one, even unchanged, loses its own settings: an OptiRest op regenerated as a different
+  toolpath and the rest op after it came out almost empty. They are read-only (`api_access: read-only`):
+  `update_operation` and `set_operation_parameters` refuse them with `NotEditable`, and copies are not renamed.
+  Change them in Mastercam. Editing a 2D operation regenerates it and then the rest-material operations that use it.
+* Lathe operations need a Lathe license: without one Mastercam opens a lathe file as Design and regenerates nothing.
 
 ## Chaining
 

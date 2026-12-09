@@ -1,6 +1,6 @@
 # Test parts
 
-Six example parts that exercise the Mastercam MCP server end to end against a real Mastercam, and record what works and
+Eight example parts that exercise the Mastercam MCP server end to end against a real Mastercam, and record what works and
 what does not. Each part folder has the model, the test (`test_*.py`), a README with its objectives and findings, and a
 `results/` folder.
 
@@ -12,8 +12,8 @@ what does not. Each part folder has the model, the test (`test_*.py`), a README 
 | [04 Spiral Gear](04%20Spiral%20Gear/README.md) | HMC-4X-B-MM | a metric job from a modeled blank: keyway and radial M8 tap |
 | [05 Edit and Safety](05%20Edit%20and%20Safety/README.md) | VMC-3X-IN | editing, NC checking, files, exports and the path policy |
 | [06 Run Job](06%20Run%20Job/README.md) | four machines | operation templates, `import_operations` and `run_job` |
-| [07 Turned Shaft](07%20Turned%20Shaft/README.md) | none yet (lathe) | modeling a turned part and its bar stock in Mastercam: revolve, boolean, chamfer |
-| [08 Dome and Pocket](08%20Dome%20and%20Pocket/README.md) | VMC-3X-IN | modeling a 3D part and its stock in Mastercam: extrude, revolved boss, drafted cut, fillet |
+| [07 Turned Shaft](07%20Turned%20Shaft/README.md) | none yet (lathe) | modeling a turned part in Mastercam; a lathe template regenerated, posted and read back (lathe ops through `OpData`) |
+| [08 Dome and Pocket](08%20Dome%20and%20Pocket/README.md) | VMC-3X-IN | modeling a 3D part in Mastercam; 3D toolpaths on rest material regenerated, posted and Z-mapped |
 
 Results: [RESULTS.md](RESULTS.md). Machines: [Test Machines](../Test%20Machines/README.md).
 

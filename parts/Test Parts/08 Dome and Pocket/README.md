@@ -1,7 +1,7 @@
 # 08 Dome and Pocket
 
-A block with a spherical dome and a drafted pocket (inch), modeled in Mastercam through the MCP. Its 3D toolpaths come
-later.
+A block with a spherical dome and a drafted pocket (inch), modeled in Mastercam through the MCP, then its 3D
+toolpath template (built in Mastercam, see [TEMPLATE.md](TEMPLATE.md)) edited, regenerated, posted and Z-mapped.
 
 Machine: `VMC-3X-IN` (inch). See [Test Machines](../../Test%20Machines/README.md).
 
@@ -45,7 +45,18 @@ Fixed in the add-in and confirmed by the live run of 2026-12-01:
 
 ## Toolpaths
 
-[TEMPLATE.md](TEMPLATE.md) says how to build the toolpath template the next test will use.
+* `regenerate_operations` used to leave the rest-material ops (FINISH DOME, FINISH POCKET) dirty or failed: one pass of
+  Mastercam's regenerate skips the ops a rebuilt source makes dirty, and fails them when a dirty source is unselected.
+  It now marks the 3D ops after the first dirty one, selects exactly the dirty ops, and waits on every op.
+* Saving a 3D high-speed op through the API, even unchanged, lost its rest-material settings (FINISH DOME 855 s to
+  2010 s, FINISH POCKET 889 s to 7 s). The API has only a generic class for these ops, so they are read-only through the
+  MCP: `update_operation` and `set_operation_parameters` refuse them with `NotEditable`, reading still works.
+* The test changes CONTOUR OD's depth step. That regenerates CONTOUR OD and the two rest-material ops after it, their
+  cycle times stay within 2% of the template's, and the program has the four depth passes.
+* The posted program is Z-mapped with the .5 flat and the .25 ball: no gouges, nothing left outside the skipped bands.
+* Known: up to .086 left at the dome base from r .7 (FINISH DOME's containment and the sharp corner); T2's first rapid
+  clips .011 of stock above the dome; `check_nc_file` (stock box only) reads the 3D rapids as plunges below the stock
+  top, which the Z-map clears; the native setup sheet.
 
 ## Results
 

@@ -15,14 +15,68 @@ namespace McamMcp.Commands
         [Command("list_operations", Description = "Operations in the Toolpaths Manager with type, tool, feeds/speeds and status. Args: group_id (optional).")]
         public static object? ListOperations(Args a)
         {
-            var ops = a.Has("group_id") ? SearchManager.GetOperations(a.Int("group_id")) : SearchManager.GetOperations();
-            return (ops ?? Array.Empty<Operation>()).Select(Describe).ToList();
+            int? group = a.Has("group_id") ? a.Int("group_id") : null;
+            var list = new List<Result>();
+            foreach (var id in AllIds())
+            {
+                if (SearchManager.GetOperation(id) is { } op)
+                {
+                    if (group is null || op.GroupNumber == group) list.Add(Describe(op));
+                }
+                else if (Data(id) is { } d && (group is null || d.ToolpathGroupID == group)) list.Add(DescribeData(d));
+            }
+            return list;
+        }
+
+        // The API's Operation class only covers mill operations: SearchManager.GetOperations() skips lathe operations
+        // and GetOperation(id) returns null for them. GetOperationIDs and OpData see every operation in the tree.
+        internal static int[] AllIds() => SearchManager.GetOperationIDs(true) ?? Array.Empty<int>();
+
+        internal static OpData? Data(int id)
+        {
+            try { return SearchManager.GetOperationData(id) is { IsValid: true } d ? d : null; }
+            catch { return null; }
+        }
+
+        internal static bool IsDirty(int id) => SearchManager.GetOperation(id)?.Dirty ?? Data(id)?.Dirty ?? false;
+
+        internal static string NameOf(int id) => SearchManager.GetOperation(id)?.Name ?? Data(id)?.Comment ?? "";
+
+        /// <summary>An operation the API has no class for (lathe and others): what OpData and the tree description give.</summary>
+        internal static Result DescribeData(OpData d)
+        {
+            // "1 - Lathe Face - [WCS: ...] - [Tplane: ...] - FACE": the second field is the operation type.
+            string desc = SystemCommands.Safe(() => SearchManager.GetOperationDescription(d.OpId))?.ToString() ?? "";
+            var parts = desc.Split(new[] { " - " }, StringSplitOptions.None);
+            bool perRev = d.FeedRate < 0;
+            return new Result
+            {
+                ["id"] = d.OpId,
+                ["name"] = d.Comment,
+                ["type"] = parts.Length > 1 ? parts[1].Trim() : $"OpCode {d.OpCode}",
+                ["product"] = d.ProductType.ToString(),
+                ["group_id"] = d.ToolpathGroupID,
+                ["dirty"] = d.Dirty,
+                ["locked"] = d.Locked,
+                ["selected"] = d.Selected,
+                ["spindle_speed"] = d.SpindleSpeed,
+                ["css"] = d.IsSpindleCSS,
+                ["max_spindle_speed"] = d.MaxSpindleSpeed,
+                ["feed_rate"] = Math.Abs(d.FeedRate),
+                ["plunge_rate"] = Math.Abs(d.PlungeRate),
+                ["feed_per_rev"] = perRev,
+                ["retract_rate"] = d.RetractRate,
+                ["length_offset"] = d.ToolLengthOffsetNumber,
+                ["nci_name"] = d.NCIName,
+                ["tool"] = d.ToolNumber == 0 ? null : new Result { ["number"] = d.ToolNumber, ["slot"] = d.ToolSlot, ["offset"] = d.ToolLengthOffsetNumber },
+                ["api_access"] = "limited: list, regenerate, post and cycle time only. Change its parameters in Mastercam.",
+            };
         }
 
         internal static Result Describe(Operation op)
         {
             var t = op.OperationTool;
-            return new Result
+            var r = new Result
             {
                 ["id"] = op.GetOperationID(),
                 ["name"] = op.Name,
@@ -40,6 +94,9 @@ namespace McamMcp.Commands
                 ["nci_name"] = SystemCommands.Safe(() => op.NCIName),
                 ["tool"] = t is null ? null : DescribeTool(t),
             };
+            if (GenericOp(op))
+                r["api_access"] = "read-only: list, read parameters, regenerate, post and cycle time. Change its parameters in Mastercam.";
+            return r;
         }
 
         [Command("list_tools", Description = "Tools defined in the part. Args: group_id (machine group, optional).")]
@@ -142,11 +199,82 @@ namespace McamMcp.Commands
             };
         }
 
-        [Command("regenerate_operations", Description = "Regenerate toolpaths. Args: ids (optional; default all), only_dirty (bool, default false).")]
+        [Command("regenerate_operations", Description = "Start Mastercam's own regenerate (the Toolpaths Manager's 'regenerate all dirty operations') and return at once; it runs in the background. The 3D operations after the first dirty one go in the same pass (they may use it as rest material). Poll operation_status (all operations) until nothing is dirty. Args: ids (optional; default all), only_dirty (bool, default false).")]
         public static object? RegenerateOperations(Args a)
         {
-            var ids = a.OptIntArray("ids") ?? (SearchManager.GetOperations() ?? Array.Empty<Operation>()).Select(o => o.GetOperationID()).ToArray();
-            return Regenerate(ids, a.Bool("only_dirty"));
+            // Operation.Regenerate() wipes rest-material 3D operations and does not exist for lathe operations. Mastercam's
+            // own command handles both. It runs on background threads and finishes after this call returns to Mastercam's
+            // message loop, so the caller waits by polling operation_status.
+            var all = AllIds();
+            var ids = a.OptIntArray("ids") ?? all;
+            bool onlyDirty = a.Bool("only_dirty");
+            var notFound = ids.Where(id => !all.Contains(id)).ToList();
+            var locked = new List<int>();
+            var pending = new List<int>();
+            foreach (var id in ids.Where(all.Contains).Distinct())
+            {
+                var d = Data(id);
+                if (d is null) { notFound.Add(id); continue; }
+                if (d.Locked) { locked.Add(id); continue; }
+                // A stock preview waits for Enter in the prompt area and the regenerate never finishes (see NoStockPreview).
+                if (SearchManager.GetOperation(id) is { } op && !GenericOp(op) && ToolpathCommands.NoStockPreview(op)) ToolpathCommands.CommitOp(op);
+                if (!onlyDirty) d.Dirty = true;
+                if (IsDirty(id)) pending.Add(id);
+            }
+            // One pass of Mastercam's command rebuilds only what is dirty when it starts. Rebuilding a source operation
+            // dirties the rest-material operations after it partway through, and that pass leaves them (an empty or
+            // wrong toolpath). So mark the 3D operations after the first one being regenerated now, and one pass does all.
+            var sources = all.Select((id, i) => (id, i)).Where(t => pending.Contains(t.id) || (!locked.Contains(t.id) && IsDirty(t.id))).ToList();
+            if (sources.Count > 0)
+            {
+                int first = sources.Min(t => t.i);
+                foreach (var id in all.Skip(first + 1))
+                    if (!pending.Contains(id) && SearchManager.GetOperation(id) is { } later && !later.Locked && !DirectRegenSafe(later))
+                    {
+                        later.MarkDirty();
+                        if (Data(id) is { } ld) ld.Dirty = true;
+                    }
+            }
+            var also = all.Where(id => !pending.Contains(id) && !locked.Contains(id) && IsDirty(id)).ToList();
+            bool work = pending.Count + also.Count > 0;
+            // The command checks each operation's sources against the selection: with a dirty source left unselected it
+            // fails the rest-material operation ("Source operation requires regeneration"). Select exactly the dirty ones.
+            if (work)
+                foreach (var id in all)
+                    if (Data(id) is { } sd && !sd.Locked) sd.Selected = IsDirty(id);
+            // The regenerate finishes after this call returns, so a "regeneration failed" box would otherwise sit
+            // unanswered (and unreported) until a person clicks it. operation_status reports what this watcher saw.
+            if (work) DialogWatcher.StartBackground(TimeSpan.FromMinutes(60));
+            bool started = !work || ExternalAppsManager.RunFTCommand("OMregenDirtyOperations");
+            return new Result
+            {
+                ["started"] = started,
+                ["pending"] = pending,
+                ["also_regenerating"] = also,
+                ["locked_skipped"] = locked,
+                ["not_found"] = notFound,
+            };
+        }
+
+        [Command("operation_status", Description = "Dirty/locked state of operations (all kinds, lathe included), plus the Mastercam dialogs answered since the last call while a regenerate ran in the background. Args: ids (optional), finish (bool: stop watching for dialogs).")]
+        public static object? OperationStatus(Args a)
+        {
+            var all = AllIds();
+            var ids = a.OptIntArray("ids") ?? all;
+            var ops = ids.Where(all.Contains).Select(id => Data(id)).OfType<OpData>().Select(d => new Result
+            {
+                ["id"] = d.OpId,
+                ["name"] = NameOf(d.OpId),
+                ["dirty"] = d.Dirty,
+                ["locked"] = d.Locked,
+            }).ToList();
+            // Stop watching once the caller is done, or once nothing in the file is left to regenerate.
+            bool stop = a.Bool("finish") || !all.Any(IsDirty);
+            return new Result
+            {
+                ["operations"] = ops,
+                ["dialogs"] = DialogWatcher.DrainBackground(stop),
+            };
         }
 
         internal static Result Regenerate(IEnumerable<int> ids, bool onlyDirty)
@@ -161,7 +289,7 @@ namespace McamMcp.Commands
                 try
                 {
                     // A stock preview waits for Enter in the prompt area and the call never returns (see NoStockPreview).
-                    if (!op.Locked && ToolpathCommands.NoStockPreview(op)) ToolpathCommands.CommitOp(op);
+                    if (!op.Locked && !GenericOp(op) && ToolpathCommands.NoStockPreview(op)) ToolpathCommands.CommitOp(op);
                     if (op.Regenerate()) done.Add(id);
                     else errors.Add(new Result { ["id"] = id, ["name"] = op.Name, ["error"] = "regenerate returned false" });
                 }
@@ -190,10 +318,74 @@ namespace McamMcp.Commands
             return new Result { ["deleted"] = deleted };
         }
 
+        // Operation.Regenerate() is safe for the 2D types the add-in creates (test 01 covers them, remachining included).
+        // It wipes 3D OptiRough ops that use rest material, so every other type goes through Mastercam's own command.
+        private static readonly HashSet<OperationType> DirectRegen = new()
+        {
+            OperationType.Contour, OperationType.Pocket, OperationType.Facing, OperationType.Drill, OperationType.CircleMill,
+            OperationType.HelixBore, OperationType.SlotMill, OperationType.ThreadMill, OperationType.Engrave, OperationType.BlockDrill,
+        };
+
+        internal static bool DirectRegenSafe(Operation op) => DirectRegen.Contains(op.Type);
+
+        /// <summary>
+        /// Regenerates an edited operation: directly for the 2D types, else it is left dirty and the result says
+        /// regenerate_pending, so the server runs Mastercam's own regenerate and waits for it.
+        /// </summary>
+        internal static void RegenerateEdited(Operation op, Result r)
+        {
+            int id = op.GetOperationID();
+            if (!DirectRegenSafe(op))
+            {
+                op.MarkDirty();
+                if (Data(id) is { } d) d.Dirty = true;
+                OperationsManager.RefreshOperationsManager(true);
+                r["regenerated"] = false;
+                r["regenerate_pending"] = true;
+                return;
+            }
+            op.MarkDirty();
+            bool regenerated = op.Regenerate();
+            OperationsManager.RefreshOperationsManager(true);
+            var fresh = SearchManager.GetOperation(id) ?? op; // 'op' still reports pre-regeneration Dirty
+            foreach (var kv in Describe(fresh)) r[kv.Key] = kv.Value;
+            r["regenerated"] = regenerated && !fresh.Dirty;
+            if (!regenerated || fresh.Dirty)
+                r["warning"] = "The parameters were saved but the toolpath did not regenerate; see messages for Mastercam's reason.";
+            // Rest-material operations that use this one as a source are now dirty: the server regenerates them.
+            else if (AllIds().Any(o => o != id && IsDirty(o)))
+                r["regenerate_pending"] = true;
+        }
+
+        /// <summary>
+        /// The API has no class for some operation types (3D high speed and others) and hands them out as the generic base
+        /// class. Committing one writes back only the base parameters and loses the rest: an OptiRest operation committed
+        /// unchanged regenerated as a different toolpath (08: FINISH DOME 855 s to 2010 s, the pocket after it 889 s to 7 s).
+        /// </summary>
+        internal static bool GenericOp(Operation op) => op.GetType() == typeof(Operation) || op.GetType() == typeof(ChainBasedOperation);
+
+        /// <summary>An operation the API can edit, or an error that says why not (lathe ops have no API class; for 3D
+        /// high-speed ops it has only the generic base class, which loses their settings on commit).</summary>
+        internal static Operation EditableOp(int id, bool write = true)
+        {
+            if (SearchManager.GetOperation(id) is { } op)
+            {
+                if (write && GenericOp(op))
+                    throw new CommandException($"Operation {id} ('{op.Name}', {op.Type}) cannot be changed through the API: it has no API class for this "
+                        + "type, and saving it through the generic one loses the toolpath's own settings (rest material among them). "
+                        + "Change its parameters in Mastercam; get_operation_parameters, regenerate_operations, post_process and get_cycle_time work on it.", "NotEditable");
+                return op;
+            }
+            if (Data(id) is { } d)
+                throw new CommandException($"Operation {id} ('{d.Comment}') cannot be edited through the API (lathe operations have no API class). "
+                    + "Change its parameters in Mastercam; regenerate_operations, post_process and get_cycle_time work on it.", "NotEditable");
+            throw new CommandException($"Operation {id} not found", "NotFound");
+        }
+
         [Command("update_operation", Description = "Change basic operation parameters. Args: id, name, spindle_speed, feed_rate, plunge_rate, retract_rate, locked, length_offset, diameter_offset (all optional). A locked operation is refused unless the call unlocks it (locked: false).")]
         public static object? UpdateOperation(Args a)
         {
-            var op = SearchManager.GetOperation(a.Int("id")) ?? throw new CommandException($"Operation {a.Int("id")} not found", "NotFound");
+            var op = EditableOp(a.Int("id"));
             // A locked operation only accepts unlocking (alone or together with other changes).
             bool unlocking = a.Has("locked") && !a.Bool("locked");
             if (!unlocking && a.Raw.EnumerateObject().Any(p => p.Name is not ("id" or "locked"))) RequireUnlocked(op);
@@ -206,9 +398,10 @@ namespace McamMcp.Commands
             if (a.Has("length_offset")) op.LengthOffset = a.Int("length_offset");
             if (a.Has("diameter_offset")) op.DiameterOffset = a.Int("diameter_offset");
             if (!op.Commit()) throw new CommandException("Mastercam rejected the changes", "CommitFailed");
-            op.Regenerate();
-            OperationsManager.RefreshOperationsManager(true);
-            return Describe(op);
+            var r = Describe(op);
+            // Renaming or (un)locking alone changes no toolpath.
+            if (a.Raw.EnumerateObject().Any(p => p.Name is not ("id" or "name" or "locked"))) RegenerateEdited(op, r);
+            return r;
         }
 
         /// <summary>Mastercam's lock protects an operation in the Toolpaths Manager, but the API changes it anyway.</summary>
@@ -221,14 +414,12 @@ namespace McamMcp.Commands
         [Command("cycle_time", Description = "Estimated cycle time in seconds, per operation and total. Args: ids (optional).")]
         public static object? CycleTime(Args a)
         {
-            var ops = (a.OptIntArray("ids") is { } ids
-                ? ids.Select(SearchManager.GetOperation).Where(o => o != null).Select(o => o!)
-                : SearchManager.GetOperations() ?? Array.Empty<Operation>()).ToList();
-            var per = ops.Select(o => new Result
+            var all = AllIds();
+            var per = (a.OptIntArray("ids") ?? all).Where(all.Contains).Select(id => new Result
             {
-                ["id"] = o.GetOperationID(),
-                ["name"] = o.Name,
-                ["seconds"] = Math.Round(OperationsManager.CalcCycleTime(o.GetOperationID()), 2),
+                ["id"] = id,
+                ["name"] = NameOf(id),
+                ["seconds"] = Math.Round(OperationsManager.CalcCycleTime(id), 2),
             }).ToList();
             return new Result { ["operations"] = per, ["total_seconds"] = Math.Round(per.Sum(p => (double)p["seconds"]!), 2) };
         }
@@ -236,13 +427,17 @@ namespace McamMcp.Commands
         [Command("post_operations", Description = "Post-process to NC. Args: output_dir (folder for .nc), ids (optional; default all), also_nci (bool: the NCI, which Mastercam writes to its own NCI folder, is copied to output_dir). Returns the NC (and NCI) files written.")]
         public static object? PostOperations(Args a)
         {
-            var all = SearchManager.GetOperations() ?? Array.Empty<Operation>();
+            var all = AllIds();
             if (all.Length == 0) throw new CommandException("There are no operations to post", "NothingToPost");
 
-            Operation[] ops = a.OptIntArray("ids") is { } ids
-                ? ids.Select(id => SearchManager.GetOperation(id) ?? throw new CommandException($"Operation {id} not found", "NotFound")).ToArray()
+            int[] opIds = a.OptIntArray("ids") is { } ids
+                ? ids.Select(id => all.Contains(id) ? id : throw new CommandException($"Operation {id} not found", "NotFound")).Distinct().ToArray()
                 : all;
+            // Mill operations as API objects; lathe operations have none and are handled by id.
+            var ops = opIds.Select(SearchManager.GetOperation).OfType<Operation>().ToArray();
+            bool allMill = ops.Length == opIds.Length;
 
+            // The server regenerates dirty operations with Mastercam's own command before posting; this is the fallback.
             var dirty = ops.Where(o => o.Dirty).ToList();
             if (dirty.Count > 0) Regenerate(dirty.Select(o => o.GetOperationID()), onlyDirty: true);
 
@@ -259,7 +454,14 @@ namespace McamMcp.Commands
             {
                 // Mastercam asks "Not all operations ... have been selected for posting. Post all?": No = only these.
                 DialogWatcher.Answer("selected for posting", "No");
-                OperationsManager.PostOperations(ops, dest, false, nci, false);
+                if (allMill) OperationsManager.PostOperations(ops, dest, false, nci, false);
+                else
+                {
+                    var was = all.Where(id => Data(id)?.Selected == true).ToList();
+                    foreach (var id in all) if (Data(id) is { } sd) sd.Selected = opIds.Contains(id);
+                    try { OperationsManager.PostSelectedOperations(dest, false, nci, false); }
+                    finally { foreach (var id in all) if (Data(id) is { } sd) sd.Selected = was.Contains(id); }
+                }
             }
             else OperationsManager.PostAllOperations(dest, false, nci, false);
             UiThread.Pump();
@@ -272,7 +474,7 @@ namespace McamMcp.Commands
                 .ToList();
             if (nci)
             {
-                foreach (var src in ops.Select(o => SystemCommands.Safe(() => o.NCIName)).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase))
+                foreach (var src in opIds.Select(id => Data(id)?.NCIName).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase))
                 {
                     if (!File.Exists(src)) continue;
                     var to = Path.Combine(outDir, Path.GetFileName(src));
@@ -284,8 +486,8 @@ namespace McamMcp.Commands
             }
             if (written.Count == 0)
                 throw new CommandException($"Posting finished but no NC file appeared in '{outDir}'. Check the machine definition has a post processor and see the Mastercam event log.", "PostFailed");
-            var r = new Result { ["output_dir"] = outDir, ["files"] = written, ["operations_posted"] = ops.Length };
-            var stale = ops.Select(o => SearchManager.GetOperation(o.GetOperationID()) ?? o).Where(o => o.Dirty).Select(o => o.GetOperationID()).ToList();
+            var r = new Result { ["output_dir"] = outDir, ["files"] = written, ["operations_posted"] = opIds.Length };
+            var stale = opIds.Where(IsDirty).ToList();
             if (stale.Count > 0)
             {
                 r["dirty_operations"] = stale;

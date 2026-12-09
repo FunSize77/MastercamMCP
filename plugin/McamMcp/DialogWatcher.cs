@@ -42,18 +42,53 @@ namespace McamMcp
             if (Current is { } w) lock (w._gate) w._rules.Add((match, button));
         }
 
-        private DialogWatcher(uint threadId, bool auto)
+        private DialogWatcher(uint threadId, bool auto, bool background = false)
         {
             _threadId = threadId;
             _auto = auto;
+            _background = background;
             _preexisting = Dialogs(threadId).ToHashSet();
             _timer = new Timer(_ => Poll(), null, PollMs, PollMs);
-            Current = this;
+            if (!background) Current = this;
         }
 
         /// <summary>Starts watching Mastercam's UI thread, or returns null if it is unknown.</summary>
         public static DialogWatcher? Start(string? policy) =>
             UiThread.NativeThreadId == 0 ? null : new DialogWatcher(UiThread.NativeThreadId, !string.Equals(policy, "leave", StringComparison.OrdinalIgnoreCase));
+
+        // Work that Mastercam finishes after a command returns (the toolbar regenerate) can open dialogs when no command
+        // is running. The background watcher answers those like a command's watcher would and keeps them until
+        // DrainBackground collects them. While a command runs, that command's own watcher handles dialogs instead.
+        private readonly bool _background;
+        private DateTime _expires = DateTime.MaxValue;
+        private static DialogWatcher? _bg;
+        private static readonly object BgGate = new();
+
+        /// <summary>Starts (or extends) the background watcher; it stops by itself after <paramref name="lifetime"/>.</summary>
+        public static void StartBackground(TimeSpan lifetime)
+        {
+            if (UiThread.NativeThreadId == 0) return;
+            lock (BgGate)
+            {
+                if (_bg is null || _bg._stopped) _bg = new DialogWatcher(UiThread.NativeThreadId, auto: true, background: true);
+                _bg._expires = DateTime.UtcNow + lifetime;
+            }
+        }
+
+        public static bool BackgroundActive { get { lock (BgGate) return _bg is { _stopped: false }; } }
+
+        /// <summary>Returns the dialogs the background watcher has seen since the last call; <paramref name="stop"/> ends it.</summary>
+        public static List<Result> DrainBackground(bool stop)
+        {
+            lock (BgGate)
+            {
+                if (_bg is null) return new List<Result>();
+                List<Result> taken;
+                lock (_bg._gate) { taken = _bg._messages.ToList(); _bg._messages.Clear(); }
+                if (stop || _bg._stopped) { if (!_bg._stopped) { _bg._stopped = true; _bg._timer.Dispose(); } _bg = null; }
+                return taken;
+            }
+        }
 
         /// <summary>Stops watching and returns the dialogs seen (empty list if none).</summary>
         public List<Result> Stop()
@@ -81,6 +116,11 @@ namespace McamMcp
         private void Poll()
         {
             if (_stopped) return;
+            if (_background)
+            {
+                if (DateTime.UtcNow > _expires) { _stopped = true; _timer.Dispose(); return; }
+                if (Current != null) return; // a command is running; its own watcher answers dialogs
+            }
             try
             {
                 lock (_gate)
