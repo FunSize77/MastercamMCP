@@ -1,6 +1,6 @@
 using System;
 using System.Runtime.ExceptionServices;
-using System.Threading;
+using System.Windows.Threading;
 using System.Windows.Forms;
 
 namespace McamMcp
@@ -8,13 +8,13 @@ namespace McamMcp
     /// <summary>
     /// Mastercam's API is single-threaded: every call must happen on its main (UI) thread.
     /// The pipe server runs on worker threads, so commands are marshalled to the UI thread
-    /// through a hidden WinForms control whose window lives on that thread. Mastercam's
-    /// MFC message loop dispatches the posted messages, so this works whether or not
-    /// any managed message loop is running.
+    /// through the WPF dispatcher. Creating a WinForms handle during NET-Hook Init breaks
+    /// NetScripting when it later sets the thread exception mode. Mastercam's MFC loop
+    /// dispatches the dispatcher window messages without a separate message loop.
     /// </summary>
     internal static class UiThread
     {
-        private static Control? _marshal;
+        private static Dispatcher? _marshal;
         private static int _uiThreadId;
 
         /// <summary>Win32 id of Mastercam's UI thread (for finding its dialogs).</summary>
@@ -25,12 +25,10 @@ namespace McamMcp
         /// <summary>Must be called on the UI thread (NET-Hook Init/Run are).</summary>
         public static void Initialize()
         {
-            if (_marshal != null && _marshal.IsHandleCreated) return;
+            if (_marshal != null && !_marshal.HasShutdownStarted) return;
             _uiThreadId = Environment.CurrentManagedThreadId;
             NativeThreadId = GetCurrentThreadId();
-            var c = new Control();
-            _ = c.Handle; // force window creation on this thread
-            _marshal = c;
+            _marshal = Dispatcher.CurrentDispatcher;
         }
 
         public static bool IsUiThread => Environment.CurrentManagedThreadId == _uiThreadId;

@@ -116,3 +116,14 @@ python "tests/live/parts/run_tests.py" 07 08      # some parts
 
 Each part writes `results/` (a report, every tool call, screenshots). `tests/live/parts/RESULTS.md` has the last
 run of each part.
+
+## Startup regression test (Windows, .NET 10 SDK)
+
+From a source checkout, run `dotnet run --project tests/UiThreadStartup` in a fresh process.
+The test initializes the real UI dispatcher twice, then sets the Windows Forms thread exception mode
+as NetScripting does. It also checks that a worker request runs on the original UI thread.
+It needs neither Mastercam nor a license.
+
+For a live smoke test, start Mastercam with the installed bridge, wait for the main window, and
+check the bridge version with `mastercam_status`. Exercise `get_state` and `screenshot`, then
+restart and repeat. Check the Mastercam event log for exception-mode and duplicate assembly errors.
