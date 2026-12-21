@@ -226,6 +226,35 @@ python tests\live\parts\run_tests.py 01   # tests/live: example parts against a 
 dotnet build plugin\McamMcp -c Release
 ```
 
+### Making a release
+
+1. Bump the version in `pyproject.toml`, `mastercam_mcp/__init__.py`, `plugin/McamMcp/McamMcp.csproj` (`Version` and
+   `InformationalVersion`), `Version()` in `plugin/McamMcp.Lathe/Lathe.cpp`, both `version` fields of `server.json`,
+   and the version line at the top of this README.
+2. Run `python -m pytest`, then `.\scripts\make-release.ps1`. It writes `dist\mastercam-mcp-<version>.zip` (+ `.sha256`)
+   and the wheel in `dist\mastercam-mcp-<version>\`. It needs the Mastercam SDK and the C++ build tools with MFC,
+   because the zip ships the lathe bridge.
+3. Commit, push to `main`, and create the GitHub release `v<version>` with the zip and its `.sha256`.
+4. Upload the wheel to PyPI ([mastercam-mcp](https://pypi.org/project/mastercam-mcp/)):
+   ```powershell
+   python -m twine upload dist\mastercam-mcp-<version>\mastercam_mcp-<version>-py3-none-any.whl
+   ```
+   Twine reads the token from `%USERPROFILE%\.pypirc`, in this form (a token scoped to the project is enough):
+   ```ini
+   [pypi]
+   username = __token__
+   password = pypi-...
+   ```
+5. Publish the new version to the [MCP Registry](https://registry.modelcontextprotocol.io) as
+   `io.github.FunSize77/mastercam-mcp`, from the repository root (it reads `server.json`):
+   ```powershell
+   mcp-publisher login github   # only when the earlier sign-in has expired; approve the code at github.com/login/device
+   mcp-publisher publish
+   ```
+   `mcp-publisher` comes from the registry's [GitHub releases](https://github.com/modelcontextprotocol/registry/releases).
+   PyPI must have the version first: the registry checks for the `mcp-name:` line near the top of this README, which
+   PyPI shows as the package description, so keep it. Neither PyPI nor the registry accepts the same version twice.
+
 ## License and trademarks
 
 MIT (see [LICENSE](LICENSE)). Mastercam is a trademark of CNC Software, LLC. This project is independent and is not
