@@ -38,7 +38,7 @@ def test_groups_and_names_combine(monkeypatch):
 
 def test_unknown_group_rejected():
     with pytest.raises(ValueError):
-        server.create_server(FakeBridge(), tools="core,lathe")
+        server.create_server(FakeBridge(), tools="core,wire")
 
 
 def test_start_here_hint():

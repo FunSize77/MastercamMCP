@@ -28,6 +28,8 @@ OBJECTIVES = [
     "The posted program, read independently: tools and offsets, constant surface speed with a spindle clamp, feed per rev, "
     "the drill depth, the G76 thread, the groove and the cutoff, and a turned profile with every diameter on size.",
     "post_process with ids posts only those lathe operations.",
+    "create_lathe_face builds a Face from scratch (the template's tool, Mastercam's defaults) whose program is the "
+    "template FACE's; in a mill machine group it fails with NotLathe and adds nothing.",
 ]
 
 # Design (inch), turned about Z, Z0 = the front face. Profile as (radius, depth below Z0):
@@ -137,6 +139,7 @@ async def run(mcp: Mcp, rep: Report) -> None:
     await mcp.call("open_file", path=str(out / "07 Turned Shaft.mcam"))
 
     await toolpaths(mcp, rep)
+    await create_on_template(mcp, rep)
 
 
 # ---------------------------------------------------------------- toolpaths (the template built in Mastercam's UI)
@@ -258,3 +261,145 @@ async def toolpaths(mcp: Mcp, rep: Report) -> None:
         got = [o for _, o in lathe.read(sub, OPS).ops]
         rep.check("subset post has only FACE and ROUGH OD", got == ["FACE", "ROUGH OD"], got)
     await mcp.call("save_file", path=str(out / "07 Turned Shaft toolpaths.mcam"), overwrite=True)
+
+
+PROFILE = list(range(351, 363))   # the template's toolpath profile (level 3), face end first
+GROOVE_CHAIN = [363, 364, 365]   # the groove's walls and bottom (level 3)
+
+
+def differences(a: list[str], b: list[str]) -> list[tuple[str, str]]:
+    return [(x, y) for x, y in zip(a, b) if x != y] + [("(missing)", y) for y in b[len(a):]] + [(x, "(extra in template)") for x in a[len(b):]]
+
+
+def overlap_shift(pair: tuple[str, str]) -> bool:
+    """The same block with X larger by .02 and Z within .011: Mastercam's default pass overlap (.01 a side), which the
+    template's ROUGH OD set to 0, moves each pass's retract and its step up along the profile."""
+    a, b = pair[0].split(), pair[1].split()
+    if len(a) != len(b) or [t[0] for t in a] != [t[0] for t in b] or not any(t[0] == "X" for t in a):
+        return False
+    for x, y in zip(a, b):
+        if x[0] == "X":
+            if round(float(y[1:]) - float(x[1:]), 4) != 0.02:
+                return False
+        elif x[0] == "Z":
+            if abs(float(y[1:]) - float(x[1:])) > 0.011:
+                return False
+        elif x != y:
+            return False
+    return True
+
+
+async def create_on_template(mcp: Mcp, rep: Report) -> None:
+    """Parity: a Face made by create_lathe_face posts the same program as the template's hand-made FACE.
+
+    The template's operations are deleted first. A lathe face cuts the stock the operations before it leave, so a face
+    added after the template's CUTOFF would face the bar left behind at Z-2.875, not the part."""
+    out = rep.out
+    await mcp.call("open_file", path=str(TEMPLATE))
+    ops = {o["name"]: o for o in await mcp.call("list_operations")}
+    if "FACE" not in ops:
+        rep.check("template FACE found", False, sorted(ops))
+        return
+    ref = await post(mcp, rep, out / "nc_face_template", ids=[ops["FACE"]["id"]])
+    ref_rough = await post(mcp, rep, out / "nc_rough_template", ids=[ops["ROUGH OD"]["id"]])
+    ref_finish = await post(mcp, rep, out / "nc_finish_template", ids=[ops["FINISH OD"]["id"]])
+    ref_groove = await post(mcp, rep, out / "nc_groove_template", ids=[ops["GROOVE"]["id"]])
+    ref_drill = await post(mcp, rep, out / "nc_drill_template", ids=[ops["DRILL"]["id"]])
+    solids = [g["id"] for g in (await mcp.call("list_geometry", types=["solids"]))["entities"]]
+    await rep.step("delete the template's operations", mcp.call("delete_operations", ids=[o["id"] for o in ops.values()]))
+    rep.check("no operations left", await mcp.call("list_operations") == [], None)
+
+    # The template FACE's spindle and coolant were set by hand (the tool's own are CSS 200, max 3600, no coolant).
+    face = await rep.step("create_lathe_face, template FACE's tool, spindle and coolant",
+                          mcp.call("create_lathe_face", tool={"number": TOOLS["FACE"]}, spindle={"css": 800, "max_rpm": 3000}, coolant="flood"))
+    if not face:
+        return
+    rep.check("create_lathe_face: regenerated with motion, named FACE, tool 1",
+              face.get("regenerated") is True and face.get("nci_moves", 0) > 0 and face.get("name") == "FACE" and face["tool"]["number"] == 1,
+              face)
+    new = await post(mcp, rep, out / "nc_face_created", ids=[face["id"]])
+    if ref and new:
+        a, b = body(ref), body(new)
+        diff = differences(a, b)
+        # Allowed: the program name (from the op's NC file name, which the template op kept from the file it was made
+        # in) and the template's hand-set overcut past the centre and retract, which the new op leaves at Mastercam's.
+        allowed = [d for d in diff if d[0].startswith("(PROGRAM NAME") or d[1] == "G99 G1 X-.0825 F.01" or d[1] == "G0 Z.05"]
+        rep.check("created face posts the template FACE's program, apart from the program name, overcut and retract",
+                  len(diff) == len(allowed) == 3, diff[:10])
+
+    # Rough and finish on the template's profile (level 3: face at Z0 to past the part's back at Z-2.8).
+    # The template ROUGH OD's and FINISH OD's depth, Z stock, speeds, feeds and coolant were set by hand; pass them.
+    rough = await rep.step("create_lathe_rough, template ROUGH OD's tool and values, on the profile",
+                           mcp.call("create_lathe_rough", tool={"number": TOOLS["ROUGH OD"]}, chain={"entity_ids": PROFILE}, name="ROUGH OD",
+                                    depth_of_cut=0.06, stock_z=0.005, spindle={"css": 800, "max_rpm": 3000}, feed=0.012, coolant="flood"))
+    if rough:
+        rep.check("create_lathe_rough: regenerated with motion, started at the face", rough.get("nci_moves", 0) > 0 and rough.get("start") == [0, 0], rough)
+        new = await post(mcp, rep, out / "nc_rough_created", ids=[rough["id"]])
+        if ref_rough and new:
+            diff = [d for d in differences(body(ref_rough), body(new)) if not d[0].startswith("(PROGRAM NAME")]
+            rep.check("created rough posts the template ROUGH OD's program, apart from the pass overlap",
+                      bool(diff) and all(overlap_shift(d) for d in diff), diff[:12])
+    finish = await rep.step("create_lathe_finish, template FINISH OD's tool and values, on the profile",
+                            mcp.call("create_lathe_finish", tool={"number": TOOLS["FINISH OD"]}, chain={"entity_ids": PROFILE}, name="FINISH OD",
+                                     spindle={"css": 1000, "max_rpm": 3500}, feed=0.004, coolant="flood"))
+    if finish:
+        new = await post(mcp, rep, out / "nc_finish_created", ids=[finish["id"]])
+        if ref_finish and new:
+            diff = [d for d in differences(body(ref_finish), body(new)) if not d[0].startswith("(PROGRAM NAME")]
+            rep.check("created finish posts the template FINISH OD's program (into the thread relief)", not diff, diff[:12])
+
+    # Groove on the template's groove chain after the rough and finish, so it sees the stock the template's GROOVE does.
+    # The groove is exactly the insert's width: one plunge, no finish (Mastercam's default rough stock for a finish pass
+    # can't fit). The template GROOVE's 500 SFM, .002 ipr and coolant were set by hand.
+    groove = await rep.step("create_lathe_groove, template GROOVE's tool and speeds, finish off, on the groove chain",
+                            mcp.call("create_lathe_groove", tool={"number": TOOLS["GROOVE"]}, chain={"entity_ids": GROOVE_CHAIN}, name="GROOVE",
+                                     finish=False, spindle={"css": 500, "max_rpm": 3000}, feed=0.002, coolant="flood"))
+    if groove:
+        rep.check("create_lathe_groove: regenerated with motion", groove.get("nci_moves", 0) > 0, groove)
+        new = await post(mcp, rep, out / "nc_groove_created", ids=[groove["id"]])
+        if ref_groove and new:
+            diff = [d for d in differences(body(ref_groove), body(new)) if not d[0].startswith("(PROGRAM NAME")]
+            rep.check("created groove posts the template GROOVE's program", not diff, diff[:12])
+        await mcp.call("delete_operations", ids=[groove["id"]])
+        back = await rep.step("create_lathe_groove with the chain reversed",
+                              mcp.call("create_lathe_groove", tool={"number": TOOLS["GROOVE"]}, chain={"entity_ids": GROOVE_CHAIN[::-1]}, finish=False))
+        rep.check("... also regenerates with motion", bool(back) and back.get("nci_moves", 0) > 0, back)
+        if back:
+            await mcp.call("delete_operations", ids=[back["id"]])
+
+    # Drill: .75 deep to full diameter, peck .25; the template DRILL's 2000 RPM, .006 ipr and coolant were set by hand.
+    dr = await rep.step("create_lathe_drill, template DRILL's tool and values, depth -.75 to full diameter, peck",
+                        mcp.call("create_lathe_drill", tool={"number": TOOLS["DRILL"]}, depth=-0.75, depth_at="full_diameter", cycle="peck",
+                                 peck=0.25, name="DRILL", spindle={"rpm": 2000}, feed=0.006, coolant="flood"))
+    if dr:
+        new = await post(mcp, rep, out / "nc_drill_created", ids=[dr["id"]])
+        if new:
+            drill = lathe.read(new, ["DRILL"]).section("DRILL")
+            rep.check("created DRILL stays on the centreline (X0)", bool(drill) and all(abs(m.end[0]) < 1e-6 for m in drill), sorted({m.end[0] * 2 for m in drill}))
+            rep.near("created DRILL depth: the point at Z-.8627", min((m.end[1] for m in drill), default=None), -(0.75 + TIP), 0.0005)
+            pecks = [m for m in drill if m.kind == "line" and m.end[1] < m.start[1]]
+            rep.check("created DRILL pecks (more than one feed in)", len(pecks) >= 3, len(pecks))
+            if ref_drill:
+                diff = [d for d in differences(body(ref_drill), body(new)) if not d[0].startswith("(PROGRAM NAME")]
+                rep.check("created drill posts the template DRILL's program", not diff, diff[:12])
+        await mcp.call("delete_operations", ids=[dr["id"]])
+
+    # A rough cuts only what the operations before it leave: delete the rough and finish so there is stock to cut.
+    await mcp.call("delete_operations", ids=[o["id"] for o in (rough, finish) if o])
+    # Review Focus 1: ids listed chuck end first still start at the face (start="face" picks the end, not the list order).
+    count = len(await mcp.call("list_operations"))
+    back = await rep.step("create_lathe_rough with the ids listed chuck end first", mcp.call("create_lathe_rough", tool={"number": TOOLS["ROUGH OD"]}, chain={"entity_ids": PROFILE[::-1]}))
+    rep.check("... still regenerates with motion, from the face", bool(back) and back.get("nci_moves", 0) > 0 and back.get("start") == [0, 0], back)
+    if back:
+        await mcp.call("delete_operations", ids=[back["id"]])
+    # Review Focus 5: a solid is not a chain.
+    err = await mcp.error("create_lathe_rough", tool={"number": TOOLS["ROUGH OD"]}, chain={"entity_ids": solids[:1]})
+    rep.check("create_lathe_rough on a solid: GeometryFailed naming it", bool(err) and "GeometryFailed" in err and str(solids[:1][0] if solids else "?") in err, (err or "")[:300])
+    rep.check("... and adds no operation", len(await mcp.call("list_operations")) == count, count)
+
+    # In a mill machine group: NotLathe, and no operation is added.
+    await mcp.call("create_machine_group", product="mill")
+    before = len(await mcp.call("list_operations"))
+    err = await mcp.error("create_lathe_face", tool={"number": TOOLS["FACE"]})
+    rep.check("create_lathe_face in a mill machine group: NotLathe", bool(err) and "NotLathe" in err, (err or "")[:300])
+    rep.check("... and adds no operation", len(await mcp.call("list_operations")) == before, before)

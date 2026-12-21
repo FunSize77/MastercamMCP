@@ -121,7 +121,7 @@ class Mcp:
             with self.transcript.open("a", encoding="utf-8") as f:
                 f.write(json.dumps(entry, default=str) + "\n")
 
-    async def raw(self, tool: str, **args: Any) -> tuple[bool, Any, float]:
+    async def raw(self, tool: str, /, **args: Any) -> tuple[bool, Any, float]:
         assert self.session
         self.calls += 1
         t0 = time.perf_counter()
@@ -139,7 +139,7 @@ class Mcp:
                   "import_operations", "regenerate_operations", "run_job"}
     snap_view = "iso"
 
-    async def call(self, tool: str, **args: Any) -> Any:
+    async def call(self, tool: str, /, **args: Any) -> Any:
         """Call a tool; raise ToolFailed if it returns an error."""
         is_err, data, _ = await self.raw(tool, **args)
         if is_err:
@@ -163,7 +163,7 @@ class Mcp:
         self.frames.append((path, label))
         return path
 
-    async def error(self, tool: str, **args: Any) -> str | None:
+    async def error(self, tool: str, /, **args: Any) -> str | None:
         """Call a tool that should fail; return its error text (None if it unexpectedly succeeded)."""
         is_err, data, _ = await self.raw(tool, **args)
         return (data if isinstance(data, str) else json.dumps(data, default=str)) if is_err else None

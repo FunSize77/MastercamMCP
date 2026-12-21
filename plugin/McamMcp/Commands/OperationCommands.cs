@@ -103,7 +103,8 @@ namespace McamMcp.Commands
         public static object? ListTools(Args a)
         {
             var tools = a.Has("group_id") ? SearchManager.GetTools(a.Int("group_id")) : SearchManager.GetTools();
-            return (tools ?? Array.Empty<Tool>()).Select(DescribeTool).ToList();
+            // Lathe tools are not in the API's list; the lathe bridge reports them (type "lathe").
+            return (tools ?? Array.Empty<Tool>()).Select(DescribeTool).Concat(LatheCommands.ListLatheTools()).ToList();
         }
 
         [Command("list_library_tools", Description = "Tools in an external file or tool library (.mcam, .tooldb). Args: path.")]
@@ -338,7 +339,9 @@ namespace McamMcp.Commands
             foreach (var id in ids)
             {
                 var op = SearchManager.GetOperation(id);
-                if (op != null && op.Delete()) deleted.Add(id);
+                if (op != null) { if (op.Delete()) deleted.Add(id); }
+                // The API has no class for lathe operations (GetOperation returns null): delete those through the bridge.
+                else if (LatheBridge.Available && LatheBridge.DeleteOperation(id)) deleted.Add(id);
             }
             OperationsManager.RefreshOperationsManager(true);
             return new Result { ["deleted"] = deleted };

@@ -7,8 +7,14 @@ It is a standard MCP server, not tied to one AI vendor: it works with any MCP cl
 Cursor, VS Code, Windsurf, OpenAI Codex CLI, Gemini CLI, LM Studio, ...) and any model that can call tools, including
 local models (see `examples/ollama_agent.py`). Tested: Claude, and a 4B local Gemma model through Ollama.
 
-Status: **1.2.1**. Verified live on Mastercam 2027 Update 1 (29.1.193.0). See [docs/FEATURES.md](docs/FEATURES.md)
+Status: **1.3.0**. 1.2.1 was verified live on Mastercam 2027 Update 1 (29.1.193.0); 1.3.0 adds lathe operations
+created from scratch and Send to KarlEdit. See [docs/FEATURES.md](docs/FEATURES.md)
 for the full feature map and roadmap (machine/control definitions, simulation, post editing, ...).
+
+The Python package is only half of it: the server talks to Mastercam through a NET-Hook add-in, which is installed
+from the release zip (see Install below).
+
+<!-- mcp-name: io.github.FunSize77/mastercam-mcp -->
 
 ## Architecture
 

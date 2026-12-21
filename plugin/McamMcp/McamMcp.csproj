@@ -22,13 +22,15 @@
     <Nullable>enable</Nullable>
     <LangVersion>latest</LangVersion>
     <ImplicitUsings>disable</ImplicitUsings>
-    <Version>1.2.1</Version>
-    <InformationalVersion>1.2.1</InformationalVersion>
+    <Version>1.3.0</Version>
+    <InformationalVersion>1.3.0</InformationalVersion>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <EnableDynamicLoading>true</EnableDynamicLoading>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <!-- Mastercam's assemblies are mixed-mode; don't warn about processor architecture. -->
     <ResolveAssemblyWarnOrErrorOnTargetArchitectureMismatch>None</ResolveAssemblyWarnOrErrorOnTargetArchitectureMismatch>
+    <!-- The command icons in Resources\FunctionTable.resx are bitmaps, read by Mastercam as its own add-ins' are. -->
+    <GenerateResourceUsePreserializedResources>true</GenerateResourceUsePreserializedResources>
     <MastercamDir Condition="'$(MastercamDir)' == ''">C:\Program Files\mcam</MastercamDir>
     <McamScriptingDir>$(MastercamDir)\chooks\MCNetScripting</McamScriptingDir>
   </PropertyGroup>
@@ -56,6 +58,24 @@
       <HintPath>$(McamScriptingDir)\Microsoft.CodeAnalysis.CSharp.Scripting.dll</HintPath>
       <Private>false</Private>
     </Reference>
+  </ItemGroup>
+
+  <!--
+    The lathe bridge (C++/CLI, needs the Mastercam SDK) is built separately with MSBuild (see ..\McamMcp.Lathe and
+    scripts\install-plugin.ps1): dotnet build cannot build C++/CLI. When it has been built, the add-in references it and
+    compiles its lathe commands (LATHE_BRIDGE); otherwise the lathe commands answer LatheNotInstalled.
+  -->
+  <PropertyGroup>
+    <LatheBridgeDir>$(MSBuildThisFileDirectory)..\McamMcp.Lathe\x64\Release\</LatheBridgeDir>
+    <HasLatheBridge Condition="Exists('$(LatheBridgeDir)McamMcp.Lathe.dll')">true</HasLatheBridge>
+    <DefineConstants Condition="'$(HasLatheBridge)' == 'true'">$(DefineConstants);LATHE_BRIDGE</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(HasLatheBridge)' == 'true'">
+    <Reference Include="McamMcp.Lathe">
+      <HintPath>$(LatheBridgeDir)McamMcp.Lathe.dll</HintPath>
+      <Private>true</Private>
+    </Reference>
+    <None Include="$(LatheBridgeDir)Ijwhost.dll" Link="Ijwhost.dll" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

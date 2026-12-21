@@ -1,4 +1,4 @@
-"""Read the tools in a Mastercam tool library (.tooldb) without Mastercam.
+"""Read the tools in a Mastercam tool library (.tooldb) without Mastercam: mill tools and lathe tools.
 
 A .tooldb is a SQLite database. Mastercam's add-in API only reads tools from .mcam files, so the server opens the
 library read-only itself. Holder libraries (BT40-in.tooldb and the like) hold no cutting tools and return none.
@@ -45,6 +45,26 @@ left join TlOpParams o on o.ID = m.TlOpParamsID
 order by t.ToolNumber, a.Name
 """
 
+# Lathe tools: the holder says what kind of tool it is (one table per kind), the insert its size.
+_LATHE_KINDS = {
+    "TlHolderLatheTurning": "turning",
+    "TlHolderLatheBoring": "boring",
+    "TlHolderLatheGrooving": "groove",
+    "TlHolderLatheThreading": "thread",
+    "TlHolderLatheDrill": "drill",
+}
+_LATHE_QUERY = """
+select t.ToolNumber, a.Name, a.Description, a.IsMetric, h.AnsiShapeCode, h.LeftHandTool,
+       i.AnsiShapeCode, i.Width, i.CornerRadius, d.Diameter, {kinds}
+from TlTool t
+join TlToolLathe l on l.ID = t.ID
+left join TlAssemblyItem a on a.ID = t.ID
+left join TlHolderLathe h on h.ID = l.HolderID
+left join TlInsert i on i.ID = l.InsertID
+left join TlInsertLatheDrill d on d.ID = l.InsertID
+order by t.ToolNumber, a.Name
+"""
+
 
 def read_tools(path: str | Path) -> list[dict]:
     """Tools in a .tooldb, in the same shape as list_tools where the library has the value."""
@@ -56,9 +76,13 @@ def read_tools(path: str | Path) -> list[dict]:
     except sqlite3.Error as exc:
         raise ValueError(f"Could not open tool library {path}: {exc}") from exc
     try:
-        rows = con.execute(_QUERY).fetchall()
+        tables = {r[0] for r in con.execute("select name from sqlite_master where type = 'table'")}
+        if "TlToolMill" not in tables and "TlToolLathe" not in tables:
+            raise ValueError(f"{path} is not a Mastercam tool library (no mill or lathe tools table)")
+        rows = con.execute(_QUERY).fetchall() if "TlToolMill" in tables else []
+        lathe_rows = _lathe_rows(con, tables) if "TlToolLathe" in tables else []
     except sqlite3.Error as exc:
-        raise ValueError(f"{path} is not a Mastercam mill tool library: {exc}") from exc
+        raise ValueError(f"{path} is not a Mastercam tool library: {exc}") from exc
     finally:
         con.close()
 
@@ -93,4 +117,47 @@ def read_tools(path: str | Path) -> list[dict]:
         if description and description.strip():
             tool["description"] = description.strip()
         tools.append(tool)
+    tools.extend(_lathe_tool(r) for r in lathe_rows)
+    tools.sort(key=lambda t: (t["number"], t["name"]))
     return tools
+
+
+def _lathe_rows(con: sqlite3.Connection, tables: set[str]) -> list[tuple]:
+    kinds = [t for t in _LATHE_KINDS if t in tables]
+    # One flag per kind table: 1 when the tool's holder is in it.
+    flags = ", ".join(f"exists(select 1 from {t} k where k.ID = l.HolderID)" for t in kinds) or "null"
+    have = {t for t in ("TlAssemblyItem", "TlHolderLathe", "TlInsert", "TlInsertLatheDrill") if t in tables}
+    query = _LATHE_QUERY.format(kinds=flags)
+    if have != {"TlAssemblyItem", "TlHolderLathe", "TlInsert", "TlInsertLatheDrill"}:
+        raise ValueError(f"lathe tables missing: {sorted({'TlAssemblyItem', 'TlHolderLathe', 'TlInsert', 'TlInsertLatheDrill'} - have)}")
+    return [r[:10] + (next((_LATHE_KINDS[k] for k, f in zip(kinds, r[10:]) if f), None),) for r in con.execute(query)]
+
+
+def _lathe_tool(row: tuple) -> dict:
+    number, name, description, metric, holder_shape, left, insert_shape, width, corner, drill_dia, kind = row
+    tool = {
+        "number": number,
+        "name": name or "",
+        "type": "lathe",
+        "kind": kind or "other",
+        "hand": "left" if left else "right",
+        "insert_shape": insert_shape if insert_shape not in (None, "", "0") else holder_shape or None,
+        "nose_radius": corner if kind in ("turning", "boring", "groove", "thread") else None,
+        "width": width if kind == "groove" else None,
+        "diameter": drill_dia if kind == "drill" else None,
+        "metric": bool(metric),
+    }
+    if description and description.strip():
+        tool["description"] = description.strip()
+    return tool
+
+
+def default_lathe_library(shared_dir: str | Path, metric: bool) -> Path | None:
+    """Mastercam's own lathe tool library for the part's units, in the Shared Mastercam folder (None if absent)."""
+    folder = Path(shared_dir) / "lathe" / "Tools"
+    want = "lathe_mm.tooldb" if metric else "lathe_inch.tooldb"
+    if folder.is_dir():
+        for f in folder.iterdir():
+            if f.name.lower() == want:
+                return f
+    return None

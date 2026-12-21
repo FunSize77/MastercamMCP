@@ -23,6 +23,7 @@ namespace McamMcp.Commands
             // The license level this file opened under: a lathe file opened without a Lathe license reads as Design,
             // and Mastercam then regenerates none of its lathe operations.
             r["license_level"] = SystemCommands.Safe(() => Configuration.GetProductLevel())?.ToString();
+            r["lathe_support"] = LatheBridge.Info();
             return r;
         }
 

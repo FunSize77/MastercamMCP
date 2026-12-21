@@ -148,6 +148,16 @@ namespace McamMcp
         }
 
         public JsonElement Raw => _e;
+
+        /// <summary>A nested object argument as Args (null when absent); an error when it is not an object.</summary>
+        public Args? OptObject(string name)
+        {
+            if (!Has(name)) return null;
+            var v = _e.GetProperty(name);
+            if (v.ValueKind != JsonValueKind.Object)
+                throw new CommandException($"Argument '{name}' must be an object", "ArgumentError");
+            return new Args(v);
+        }
     }
 
     /// <summary>Simple serializable bag used by the commands to build results.</summary>

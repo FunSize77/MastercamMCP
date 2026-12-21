@@ -25,3 +25,6 @@ plugin/**/obj/
 /tests/live/parts/**/results/*.stl
 /tests/live/parts/**/results/nc_subset/
 /tests/live/parts/**/results/nc_template/
+.superpowers/
+plugin/McamMcp.Lathe/x64/
+*.vcxproj.user

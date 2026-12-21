@@ -131,7 +131,7 @@ Plus `knowledge` (curated guides and an API cookbook) so agents reason from how 
 | **ATP — Automatic Toolpathing** (Machine tab): run on current file with strategy templates | Ribbon `ATPCurrentFile` + options | 🔜 |
 | Toolpath utilities: transform (pattern/rotate/mirror with work offsets), trim, editor, nesting, multiaxis linking | `TransformOperation`, ribbon | 🗺 |
 | Reorder / copy / move operations between groups; batch flags; post-on/off | `OperationsManager.Move/Copy` (between groups: copy + delete, the API move does nothing) | ✅ `move_operations`, `copy_operations` / 🔜 flags |
-| Lathe: face, rough, finish, groove, thread, drill, cutoff, Prime Turning, Dynamic rough; stock/chuck/tailstock | `OpData` (no API lathe op class) + ribbon | ✅ list, regenerate, post, cycle time for ops built in Mastercam (1.2, read-only); create 🗺 |
+| Lathe: face, rough, finish, groove, thread, drill, cutoff, Prime Turning, Dynamic rough; stock/chuck/tailstock | `OpData` (no API lathe op class) + ribbon; create through the C++ lathe bridge (Mastercam C++ SDK) | ✅ list, regenerate, post, cycle time for ops built in Mastercam (1.2, read-only); ✅ create face, rough, finish, groove, drill, lathe tools and stock (1.3); thread, cutoff, Prime Turning, Dynamic rough 🗺 |
 | Mill-Turn, Router (block drill, nesting), Wire EDM (contour, 4-axis, power libraries) | API + ribbon | 🗺 |
 
 ## 9. Verification & simulation
@@ -142,7 +142,7 @@ Plus `knowledge` (curated guides and an API cookbook) so agents reason from how 
 | Backplot / Verify / **Machine Simulation** run from the agent; screenshots/GIF of the result | Ribbon Machine tab + UIA | 🔜 |
 | **Collision & gouge report as data** (which op, which component, where) | MachSim/Simulator report parsing + UIA | 🗺 |
 | Stock model ops: create stock model, compare stock to part (remaining material), export stock STL | API + ribbon | 🔜 |
-| NC-level simulation handoff: open the posted NC in the shop's own NC editor / simulator | File handoff | 🔜 |
+| NC-level simulation handoff: open the posted NC in the shop's own NC editor / simulator | File handoff; KarlEdit setup file (stock, part, fixture STLs, tools with holders) | ✅ `send_to_karledit` and Add-Ins > Send to KarlEdit (1.3) / 🔜 other simulators |
 | Pre-post checks: dirty ops, missing tools, rapid moves below clearance, feeds = 0, over-travel vs machine limits | `check_nc_file` on the posted NC (also in `run_job`) | ✅ NC level / 🔜 limits from the machine definition |
 
 ## 10. Machine building

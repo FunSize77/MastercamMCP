@@ -16,11 +16,21 @@
 APPLICATION "McamMcp"
 
 FUNC_DLL   "chooks\McamMcp\McamMcp.dll"
+RES_DLL    "SAME"
+dnRES_NAME "McamMcp.Resources.FunctionTable"
 CATEGORY   "Add-Ins"
 
 # Starts the bridge (if not already running) and shows its status.
 FUNCTION NET "Run"
     FNAME "MCP Bridge"
+END_FUNCTION
+
+# Posts the job and opens it in KarlEdit's simulation with stock, part, fixtures and tools.
+FUNCTION NET "SendToKarlEdit"
+    FNAME  "Send to KarlEdit"
+    dnSPNG "SendToKarlEdit16"
+    dnLPNG "SendToKarlEdit32"
+    dnTIP  "SendToKarlEditTip"
 END_FUNCTION
 
 # Stops the bridge's pipe server.

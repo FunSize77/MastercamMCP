@@ -23,10 +23,18 @@ try {
     if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
     New-Item -ItemType Directory -Force (Join-Path $stage 'addin'), (Join-Path $stage 'scripts') | Out-Null
 
+    # The lathe bridge (C++/CLI over the Mastercam C++ SDK): a release ships it, so the SDK and C++ tools with MFC are required.
+    Write-Host "Building the lathe bridge ..."
+    $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+    $msbuild = if (Test-Path $vswhere) { & $vswhere -latest -requires Microsoft.VisualStudio.Component.VC.ATLMFC -find 'MSBuild\**\Bin\MSBuild.exe' | Select-Object -First 1 }
+    if (-not $msbuild -or -not (Test-Path (Join-Path $MastercamDir 'sdk'))) { throw "The lathe bridge needs the Mastercam SDK ($MastercamDir\sdk) and the C++ build tools with MFC" }
+    & $msbuild plugin\McamMcp.Lathe\McamMcp.Lathe.vcxproj -p:Configuration=Release -p:Platform=x64 "-p:MastercamDir=$MastercamDir" -v:m -nologo
+    if ($LASTEXITCODE -ne 0) { throw "Lathe bridge build failed" }
+
     Write-Host "Building the add-in ..."
     dotnet build plugin\McamMcp -c Release -nologo -v q -p:MastercamDir="$MastercamDir"
     if ($LASTEXITCODE -ne 0) { throw "Add-in build failed" }
-    foreach ($f in 'McamMcp.dll', 'McamMcp.ft', 'McamMcp.pdb') { Copy-Item (Join-Path 'plugin\McamMcp\bin\Release' $f) (Join-Path $stage 'addin') }
+    foreach ($f in 'McamMcp.dll', 'McamMcp.ft', 'McamMcp.pdb', 'McamMcp.Lathe.dll', 'Ijwhost.dll') { Copy-Item (Join-Path 'plugin\McamMcp\bin\Release' $f) (Join-Path $stage 'addin') }
 
     Write-Host "Building the wheel ..."
     if (Test-Path build) { Remove-Item build -Recurse -Force }   # stale build\lib files would end up in the wheel

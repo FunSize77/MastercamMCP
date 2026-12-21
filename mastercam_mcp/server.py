@@ -76,12 +76,13 @@ TOOL_GROUPS: dict[str, list[str]] = {
     "planes": ["list_planes", "create_plane", "update_plane", "set_planes"],
     "setup": ["list_machine_groups", "create_machine_group", "set_output_folder", "set_stock", "get_stock", "create_toolpath_group", "set_active_group"],
     "tools": ["create_tool", "list_tools", "list_library_tools"],
+    "lathe": ["add_lathe_tool", "set_lathe_stock", "create_lathe_face", "create_lathe_rough", "create_lathe_finish", "create_lathe_groove", "create_lathe_drill"],
     "toolpaths": ["create_facing", "create_contour", "create_pocket", "create_drill", "create_circle_mill", "create_helix_bore",
                   "list_library_operations", "import_operations"],
     "edit": ["list_operations", "get_operation_parameters", "set_operation_parameters", "update_operation", "move_operations",
              "copy_operations", "delete_operations", "regenerate_operations"],
     "check": ["operation_stats", "get_cycle_time", "check_nc_file", "read_nc_file"],
-    "output": ["post_process", "generate_setup_sheet", "run_native_setup_sheet", "run_job"],
+    "output": ["post_process", "generate_setup_sheet", "run_native_setup_sheet", "run_job", "send_to_karledit"],
     "scripting": ["execute_csharp"],
 }
 # About 25 tools: enough to program a 2D part end to end.
@@ -179,6 +180,26 @@ def _ping_pipe(pipe: str) -> dict:
         return b.call("ping", timeout=5)
     finally:
         b.close()
+
+
+# Arguments shared by the create_lathe_* tools.
+LatheToolArg = Annotated[dict, Field(description=(
+    'The tool: {"number": n} for a lathe tool already in the part, or {"library": path (optional), "number": n or '
+    '"name": s, "as": n (optional)} to copy one from a tool library first (default: Mastercam\'s lathe library for '
+    "the part's units; see list_library_tools). A different tool on that number moves the copy to the next free number."))]
+SpindleArg = Annotated[dict | None, Field(description=(
+    'Spindle speed: {"css": surface speed (SFM or m/min)} or {"rpm": n}, plus optional "max_rpm" (the CSS clamp). '
+    "Default: the tool's."))]
+LatheFeed = Annotated[float | None, Field(gt=0, description="Feed per revolution. Default: the tool's.")]
+LatheCoolant = Annotated[Literal["off", "flood", "mist", "thru"] | None, Field(description="Coolant. Default: Mastercam's for the operation.")]
+LatheChain = Annotated[dict, Field(description=(
+    'The profile to cut: {"entity_ids": [...]}, lines/arcs/splines drawn in the lathe plane (world XZ, Y = 0: X is the '
+    "radius, Z the spindle axis) that join end to end into one open chain (list_geometry gives the ids). Their order does not matter."))]
+LatheStart = Annotated[Literal["face", "chuck"] | list[float], Field(description=(
+    'Which end of the chain the cut starts at: "face" (the end with the greatest Z, default), "chuck" (the least Z), '
+    "or [diameter, z] for the end nearest that point. Starting at the wrong end cuts nothing."))]
+LatheSide = Annotated[Literal["od", "id"], Field(description="od (outside) or id (bore)")]
+GrooveSide = Annotated[Literal["od", "id", "face"], Field(description="od (outside diameter), id (bore) or face (a groove in the front face)")]
 
 
 def create_server(bridge: Transport | None = None, tools: str | None = None) -> MCPServer:
@@ -587,7 +608,10 @@ def create_server(bridge: Transport | None = None, tools: str | None = None) -> 
     @tool(read_only=True)
     async def list_library_tools(path: Annotated[str, Field(description="Absolute path to a tool library (.tooldb) or .mcam")]) -> list:
         """List the tools in a tool library or another Mastercam file. A .tooldb is read directly (Mastercam does not
-        need to be open); holder libraries such as BT40-in.tooldb hold no cutting tools."""
+        need to be open); holder libraries such as BT40-in.tooldb hold no cutting tools. Lathe libraries
+        (lathe/Tools/Lathe_Inch.tooldb in the Shared Mastercam folder, or lathe_mm.tooldb) also list their lathe tools,
+        with type "lathe", kind (turning, boring, groove, thread, drill), hand, insert_shape, nose_radius, width and
+        diameter: pick one by number for the create_lathe_* tools."""
         p = await run_sync(lambda: check_path(path, must_exist=True))
         if p.suffix.lower() == ".tooldb":
             try:
@@ -595,6 +619,176 @@ def create_server(bridge: Transport | None = None, tools: str | None = None) -> 
             except ValueError as exc:
                 raise ToolError(f"LibraryReadFailed: {exc}") from exc
         return await call("list_library_tools", {"path": str(p)}, timeout=300)
+
+    @tool()
+    async def add_lathe_tool(
+        number: Annotated[int | None, Field(ge=1, description="Tool number in the library (see list_library_tools)")] = None,
+        name: Annotated[str | None, Field(description="Tool name in the library, when no number is given")] = None,
+        library: Annotated[str | None, Field(description="Lathe tool library (.tooldb). Default: Mastercam's own for the part's units (lathe/Tools/Lathe_Inch.tooldb or lathe_mm.tooldb in the Shared Mastercam folder)")] = None,
+        as_number: Annotated[int | None, Field(ge=1, description="Tool number in the part (default: the library's). If a different tool already has it, the next free number is used")] = None,
+    ) -> dict:
+        """Copy a lathe tool from a tool library into the open part, for the create_lathe_* tools. The same tool already
+        in the part (same name and number) is reused, not added twice. Returns number (the one used), name, slot,
+        added and renumbered."""
+        if number is None and not name:
+            raise ToolError("ArgumentError: give the library tool's number or name")
+        lib = None
+        if library:
+            lib = str(await run_sync(lambda: check_path(library, must_exist=True)))
+        return await call("add_lathe_tool", op_args(number=number, name=name, library=lib, as_number=as_number))
+
+    @tool()
+    async def set_lathe_stock(
+        od: Annotated[float, Field(gt=0, description="Bar diameter")],
+        length: Annotated[float, Field(gt=0, description="Bar length along Z")],
+        z_face: Annotated[float, Field(description="Z of the bar's front face (the end the tool faces); the bar runs from z_face - length to z_face")] = 0.0,
+        id: Annotated[float, Field(ge=0, description="Bore diameter of a tube (0 = solid bar)")] = 0.0,
+    ) -> dict:
+        """Define the lathe stock of the active lathe machine group: a bar (or tube) on the spindle axis, in part units.
+        Lathe toolpaths cut what is left of this stock (remaining-stock analysis), so set it before creating them; the
+        lathe operations already in the group are marked for regeneration. Replaces any earlier stock definition."""
+        if id >= od:
+            raise ToolError("ArgumentError: the bore (id) must be smaller than the bar diameter (od)")
+        return await call("set_lathe_stock", op_args(od=od, length=length, z_face=z_face, id=id or None))
+
+    def lathe_common(tool: dict, spindle: dict | None, feed: float | None, coolant: str | None, name: str | None) -> dict:
+        """The shared create_lathe_* arguments, checked; unset ones are left out so Mastercam's defaults apply."""
+        if not isinstance(tool, dict) or not ({"number", "name"} & tool.keys()):
+            raise ToolError('ArgumentError: tool needs "number" (a tool in the part) or a library "number" or "name"')
+        if spindle is not None:
+            speeds = [k for k in ("css", "rpm") if spindle.get(k) is not None]
+            if len(speeds) != 1:
+                raise ToolError('ArgumentError: spindle needs exactly one of "css" or "rpm" (plus optional "max_rpm")')
+            unknown = set(spindle) - {"css", "rpm", "max_rpm"}
+            if unknown:
+                raise ToolError(f"ArgumentError: unknown spindle keys {sorted(unknown)}")
+            if any(not isinstance(v, (int, float)) or v <= 0 for v in spindle.values()):
+                raise ToolError("ArgumentError: spindle values must be numbers greater than 0")
+        return op_args(tool=tool, spindle=spindle, feed=feed, coolant=coolant, name=name)
+
+    def lathe_chain(chain: dict, start: Any) -> dict:
+        ids = chain.get("entity_ids") if isinstance(chain, dict) else None
+        if not isinstance(ids, list) or not ids or not all(isinstance(i, int) for i in ids):
+            raise ToolError('ArgumentError: chain needs "entity_ids", a non-empty list of entity ids')
+        if isinstance(start, list) and (len(start) != 2 or not all(isinstance(v, (int, float)) for v in start)):
+            raise ToolError("ArgumentError: start as a point is [diameter, z]")
+        return {"chain": {"entity_ids": ids}, "start": start}
+
+    @tool()
+    async def create_lathe_rough(
+        tool: LatheToolArg,
+        chain: LatheChain,
+        start: LatheStart = "face",
+        side: LatheSide = "od",
+        depth_of_cut: Annotated[float | None, Field(gt=0, description="Depth of each roughing pass (on the radius)")] = None,
+        stock_x: Annotated[float | None, Field(ge=0, description="Stock left on diameters (X) for the finish pass")] = None,
+        stock_z: Annotated[float | None, Field(ge=0, description="Stock left on faces (Z) for the finish pass")] = None,
+        spindle: SpindleArg = None,
+        feed: LatheFeed = None,
+        coolant: LatheCoolant = None,
+        name: Annotated[str | None, Field(description="Operation name (default ROUGH)")] = None,
+    ) -> dict:
+        """Rough-turn a profile on a lathe: a Rough operation in the active lathe machine group that removes the stock left
+        by the operations before it down to the chained profile (plus stock_x/stock_z). Added at the end of the group and
+        regenerated; an empty toolpath or failed regenerate is an error naming the kept operation. Geometry that is not
+        curves in the lathe plane, or does not make one open chain, fails GeometryFailed and adds nothing."""
+        args = lathe_common(tool, spindle, feed, coolant, name)
+        args.update(lathe_chain(chain, start))
+        args.update(op_args(side=side, depth_of_cut=depth_of_cut, stock_x=stock_x, stock_z=stock_z))
+        return await call("create_lathe_rough", args, timeout=LONG)
+
+    @tool()
+    async def create_lathe_finish(
+        tool: LatheToolArg,
+        chain: LatheChain,
+        start: LatheStart = "face",
+        side: LatheSide = "od",
+        passes: Annotated[int | None, Field(ge=1, description="Number of finish passes")] = None,
+        stock_x: Annotated[float | None, Field(description="Stock left on diameters (X); 0 = to size")] = None,
+        stock_z: Annotated[float | None, Field(description="Stock left on faces (Z); 0 = to size")] = None,
+        comp: Annotated[Literal["computer", "control", "wear"] | None, Field(description="Cutter compensation type (wear = computer path plus G41/G42 for wear offsets)")] = None,
+        spindle: SpindleArg = None,
+        feed: LatheFeed = None,
+        coolant: LatheCoolant = None,
+        name: Annotated[str | None, Field(description="Operation name (default FINISH)")] = None,
+    ) -> dict:
+        """Finish-turn a profile on a lathe: a Finish operation in the active lathe machine group that follows the chained
+        profile. Added at the end of the group and regenerated; errors as create_lathe_rough."""
+        args = lathe_common(tool, spindle, feed, coolant, name)
+        args.update(lathe_chain(chain, start))
+        args.update(op_args(side=side, passes=passes, stock_x=stock_x, stock_z=stock_z, comp=comp))
+        return await call("create_lathe_finish", args, timeout=LONG)
+
+    @tool()
+    async def create_lathe_groove(
+        tool: LatheToolArg,
+        chain: LatheChain,
+        start: LatheStart = "face",
+        side: GrooveSide = "od",
+        rough_step: Annotated[float | None, Field(gt=0, description="Step across the groove between rough plunges")] = None,
+        finish: Annotated[bool | None, Field(description="Finish the groove's walls and bottom after roughing (default: Mastercam's, on)")] = None,
+        stock_x: Annotated[float | None, Field(ge=0, description="Stock left on the groove's bottom (X)")] = None,
+        stock_z: Annotated[float | None, Field(ge=0, description="Stock left on the groove's walls (Z)")] = None,
+        spindle: SpindleArg = None,
+        feed: LatheFeed = None,
+        coolant: LatheCoolant = None,
+        name: Annotated[str | None, Field(description="Operation name (default GROOVE)")] = None,
+    ) -> dict:
+        """Groove on a lathe: a Groove operation in the active lathe machine group that plunges out the shape of the chained
+        groove walls and bottom with a grooving tool. Added at the end of the group and regenerated; errors as
+        create_lathe_rough."""
+        args = lathe_common(tool, spindle, feed, coolant, name)
+        args.update(lathe_chain(chain, start))
+        args.update(op_args(side=side, rough_step=rough_step, finish=finish, stock_x=stock_x, stock_z=stock_z))
+        return await call("create_lathe_groove", args, timeout=LONG)
+
+    @tool()
+    async def create_lathe_face(
+        tool: LatheToolArg,
+        z: Annotated[float, Field(description="Z of the finished face")] = 0.0,
+        from_diameter: Annotated[float | None, Field(gt=0, description="Diameter the face starts at. Default: the stock OD (Mastercam adds its overcut and clearance)")] = None,
+        to_diameter: Annotated[float, Field(description="Diameter the face ends at: 0 = the centre line (Mastercam adds its overcut past it)")] = 0.0,
+        rough_step: Annotated[float | None, Field(gt=0, description="Rough step along Z, when there is more than one pass of stock on the face")] = None,
+        finish_stock: Annotated[float | None, Field(ge=0, description="Stock left on the face")] = None,
+        spindle: SpindleArg = None,
+        feed: LatheFeed = None,
+        coolant: LatheCoolant = None,
+        name: Annotated[str | None, Field(description="Operation name (default FACE)")] = None,
+    ) -> dict:
+        """Face the front of the part on a lathe: a Face operation in the active lathe machine group, from from_diameter
+        down to to_diameter at Z = z, cutting the stock left by the operations before it (set_lathe_stock first). The
+        operation is added at the end of the group and regenerated; an empty toolpath or a failed regenerate is an
+        error that names the operation (it is kept, to inspect or delete). Returns the op id, name, tool, regenerated,
+        nci_moves and cycle_time."""
+        if from_diameter is not None and to_diameter >= from_diameter:
+            raise ToolError("ArgumentError: to_diameter must be smaller than from_diameter")
+        if to_diameter < 0:
+            raise ToolError("ArgumentError: to_diameter must be 0 or more")
+        args = lathe_common(tool, spindle, feed, coolant, name)
+        args.update(op_args(z=z, from_diameter=from_diameter, to_diameter=to_diameter, rough_step=rough_step, finish_stock=finish_stock))
+        return await call("create_lathe_face", args, timeout=LONG)
+
+    @tool()
+    async def create_lathe_drill(
+        tool: LatheToolArg,
+        depth: Annotated[float, Field(description="Z the hole is drilled to (below start_z): the drill's tip, or with depth_at=full_diameter the depth of the full diameter (Mastercam adds the point)")],
+        depth_at: Annotated[Literal["tip", "full_diameter"], Field(description="What depth measures: the drill's tip or where its full diameter reaches")] = "tip",
+        cycle: Annotated[Literal["drill", "peck", "chip_break", "tap"] | None, Field(description="Canned cycle: drill (straight in), peck (full retract), chip_break (short retract) or tap. Default: Mastercam's")] = None,
+        peck: Annotated[float | None, Field(gt=0, description="Peck depth, for peck and chip_break")] = None,
+        dwell: Annotated[float | None, Field(ge=0, description="Dwell at the bottom, seconds")] = None,
+        start_z: Annotated[float, Field(description="Z the hole starts at (the face)")] = 0.0,
+        spindle: SpindleArg = None,
+        feed: LatheFeed = None,
+        coolant: LatheCoolant = None,
+        name: Annotated[str | None, Field(description="Operation name (default DRILL)")] = None,
+    ) -> dict:
+        """Drill on the spindle axis of a lathe: a Drill operation in the active lathe machine group at X0, from start_z down
+        to depth. Added at the end of the group and regenerated; errors as create_lathe_face."""
+        if depth >= start_z:
+            raise ToolError("ArgumentError: depth must be below start_z (the hole is drilled toward -Z)")
+        args = lathe_common(tool, spindle, feed, coolant, name)
+        args.update(op_args(depth=depth, depth_at=depth_at, cycle=cycle, peck=peck, dwell=dwell, start_z=start_z))
+        return await call("create_lathe_drill", args, timeout=LONG)
 
     @tool()
     async def import_operations(
@@ -966,6 +1160,24 @@ def create_server(bridge: Transport | None = None, tools: str | None = None) -> 
         # Regenerate the way Mastercam's toolbar does first: the add-in's own fallback cannot do lathe or rest-material ops.
         await run_sync(lambda: workflows.regenerate(get_bridge(), ids, only_dirty=True))
         return workflows.flag_post_errors(await call("post_operations", {"output_dir": d, "ids": ids, "also_nci": also_nci}, timeout=LONG))
+
+    @tool()
+    async def send_to_karledit(
+        ids: Annotated[list[int] | None, Field(description="Operations to post (default all)")] = None,
+        output_dir: Annotated[str | None, Field(description="Folder for the NC file (default the machine group's NC folder)")] = None,
+        fixture_levels: Annotated[list[int] | None, Field(description="Levels whose solids are fixtures (default: levels named FIXTURE, VISE, VICE, CLAMP, JAW, TOMBSTONE, PALLET)")] = None,
+        part_levels: Annotated[list[int] | None, Field(description="Levels whose solids are the part (default: other visible solids, not STOCK levels)")] = None,
+        open: Annotated[bool, Field(description="Open the program in KarlEdit's solid simulation")] = True,
+        karledit: Annotated[str | None, Field(description="Path of KarlEdit.exe if not in Mastercam's Editors folder")] = None,
+    ) -> dict:
+        """Post the job and hand it to KarlEdit's simulation: writes <program>.setup (CIMCO format) with the stock, part and
+        fixture STL models and the tools with their holders beside the NC file, in the NC program's coordinates, then opens it
+        in KarlEdit so nothing has to be rebuilt there. Simulate before running it on a machine. If KarlEdit is not installed
+        the files are still written and karledit_missing says how to install it: pass that on to the user."""
+        d = None if output_dir is None else str(await run_sync(lambda: check_path(output_dir)))
+        await run_sync(lambda: workflows.regenerate(get_bridge(), ids, only_dirty=True))
+        return await call("send_to_karledit", {"ids": ids, "output_dir": d, "fixture_levels": fixture_levels, "part_levels": part_levels,
+                                                "open": open, "karledit": karledit}, timeout=LONG)
 
     @tool()
     async def generate_setup_sheet(

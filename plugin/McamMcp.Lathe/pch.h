@@ -1,0 +1,35 @@
+// Precompiled header for the native (non-/clr) files: MFC and the Mastercam SDK.
+#pragma once
+#define NOMINMAX
+#define VC_EXTRALEAN
+#include "3DVarsDefines_CH.h"
+#undef _WIN32_WINNT
+#include "BuildTools/targetver_CH.h"
+#undef _MBCS
+#ifndef _UNICODE
+#define _UNICODE
+#endif
+#define _ATL_CSTRING_EXPLICIT_CONSTRUCTORS
+#include <afxwin.h>
+#include <afxext.h>
+#include <afxcmn.h>
+#include <array>
+#include <deque>
+#include <filesystem>
+#include <functional>
+#include <map>
+#include <memory>
+#include <optional>
+#include <set>
+#include <sstream>
+#include <string>
+#include <unordered_map>
+#include <unordered_set>
+#include <variant>
+#include <vector>
+#include "m_core.h"
+#include "m_mastercam.h"
+#include "m_corebase.h"
+#include "m_guibase.h"
+#include "m_lathe.h"
+#include "m_cam.h"

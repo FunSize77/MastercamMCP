@@ -195,6 +195,33 @@ class FakeMastercam:
     def cmd_create_helix_bore(self, **args):
         return self._create("HelixBore", **args)
 
+    def cmd_add_lathe_tool(self, number=None, name=None, library=None, as_number=None):
+        return {"number": as_number or number or 1, "name": name or "LATHE TOOL", "slot": 1, "added": True, "renumbered": False}
+
+    def cmd_set_lathe_stock(self, od, length, z_face=0.0, id=None):
+        return {"od": od, "id": id or 0.0, "length": length, "z_face": z_face, "boundary_id": 1, "marked_dirty": []}
+
+    def cmd_create_lathe_face(self, tool, z=0.0, from_diameter=None, to_diameter=0.0, rough_step=None, finish_stock=None,
+                              spindle=None, feed=None, coolant=None, name=None):
+        return {"id": 1, "name": name or "FACE", "type": "lathe_face", "tool": {"number": tool.get("number", 1)},
+                "regenerated": True, "nci_moves": 5, "cycle_time": 3.2}
+
+    def cmd_create_lathe_rough(self, tool, chain, start="face", side="od", **kw):
+        return {"id": 2, "name": kw.get("name") or "ROUGH", "type": "lathe_rough", "tool": {"number": tool.get("number", 1)},
+                "regenerated": True, "nci_moves": 40, "cycle_time": 30.0}
+
+    def cmd_create_lathe_finish(self, tool, chain, start="face", side="od", **kw):
+        return {"id": 3, "name": kw.get("name") or "FINISH", "type": "lathe_finish", "tool": {"number": tool.get("number", 1)},
+                "regenerated": True, "nci_moves": 12, "cycle_time": 10.0}
+
+    def cmd_create_lathe_groove(self, tool, chain, start="face", side="od", **kw):
+        return {"id": 4, "name": kw.get("name") or "GROOVE", "type": "lathe_groove", "tool": {"number": tool.get("number", 1)},
+                "regenerated": True, "nci_moves": 30, "cycle_time": 12.0}
+
+    def cmd_create_lathe_drill(self, tool, depth, depth_at="tip", start_z=0, **kw):
+        return {"id": 5, "name": kw.get("name") or "DRILL", "type": "lathe_drill", "tool": {"number": tool.get("number", 1)},
+                "regenerated": True, "nci_moves": 8, "cycle_time": 6.0}
+
     def cmd_execute_csharp(self, code, args=None):
         return {"success": True, "return_value": 42, "output": "hi\n"}
 

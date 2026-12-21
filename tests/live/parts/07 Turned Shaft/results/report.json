@@ -1,10 +1,10 @@
 {
   "summary": {
     "title": "07 Turned Shaft",
-    "pass": 53,
+    "pass": 75,
     "FAIL": 0,
     "known": 2,
-    "seconds": 11.4
+    "seconds": 20.4
   },
   "objectives": [
     "Model a turned part in Mastercam through the MCP: revolve the half profile (drawn in the front plane) about Z.",
@@ -17,7 +17,8 @@
     "Editing a lathe operation's parameters is refused with a NotEditable error that says what does work.",
     "regenerate_operations regenerates every lathe operation; the cycle times and the posted program do not change.",
     "The posted program, read independently: tools and offsets, constant surface speed with a spindle clamp, feed per rev, the drill depth, the G76 thread, the groove and the cutoff, and a turned profile with every diameter on size.",
-    "post_process with ids posts only those lathe operations."
+    "post_process with ids posts only those lathe operations.",
+    "create_lathe_face builds a Face from scratch (the template's tool, Mastercam's defaults) whose program is the template FACE's; in a mill machine group it fails with NotLathe and adds nothing."
   ],
   "checks": [
     {
@@ -271,7 +272,7 @@
           1
         ],
         [
-          222,
+          224,
           2
         ]
       ]
@@ -739,6 +740,349 @@
         "FACE",
         "ROUGH OD"
       ]
+    },
+    {
+      "check": "nc_face_template: one NC file, no post errors",
+      "status": "pass",
+      "detail": {
+        "files": [
+          {
+            "path": "<repo>\\tests\\live\\parts\\07 Turned Shaft\\results\\nc_face_template\\07 Turned Shaft.NC",
+            "bytes": 572
+          }
+        ],
+        "post_errors": null,
+        "warning": null,
+        "mastercam_messages": null
+      }
+    },
+    {
+      "check": "nc_rough_template: one NC file, no post errors",
+      "status": "pass",
+      "detail": {
+        "files": [
+          {
+            "path": "<repo>\\tests\\live\\parts\\07 Turned Shaft\\results\\nc_rough_template\\07 Turned Shaft.NC",
+            "bytes": 1727
+          }
+        ],
+        "post_errors": null,
+        "warning": null,
+        "mastercam_messages": null
+      }
+    },
+    {
+      "check": "nc_finish_template: one NC file, no post errors",
+      "status": "pass",
+      "detail": {
+        "files": [
+          {
+            "path": "<repo>\\tests\\live\\parts\\07 Turned Shaft\\results\\nc_finish_template\\07 Turned Shaft.NC",
+            "bytes": 981
+          }
+        ],
+        "post_errors": null,
+        "warning": null,
+        "mastercam_messages": null
+      }
+    },
+    {
+      "check": "nc_groove_template: one NC file, no post errors",
+      "status": "pass",
+      "detail": {
+        "files": [
+          {
+            "path": "<repo>\\tests\\live\\parts\\07 Turned Shaft\\results\\nc_groove_template\\07 Turned Shaft.NC",
+            "bytes": 581
+          }
+        ],
+        "post_errors": null,
+        "warning": null,
+        "mastercam_messages": null
+      }
+    },
+    {
+      "check": "no operations left",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "check": "create_lathe_face: regenerated with motion, named FACE, tool 1",
+      "status": "pass",
+      "detail": {
+        "id": 8,
+        "name": "FACE",
+        "type": "lathe_face",
+        "regenerated": true,
+        "regenerated_before": [],
+        "nci_moves": 3,
+        "cycle_time": 3,
+        "tool": {
+          "number": 1,
+          "slot": 1,
+          "name": "OD ROUGH RIGHT - 80 DEG.",
+          "type": "lathe",
+          "offset": 1
+        }
+      }
+    },
+    {
+      "check": "nc_face_created: one NC file, no post errors",
+      "status": "pass",
+      "detail": {
+        "files": [
+          {
+            "path": "<repo>\\tests\\live\\parts\\07 Turned Shaft\\results\\nc_face_created\\07 Turned Shaft template.NC",
+            "bytes": 590
+          }
+        ],
+        "post_errors": null,
+        "warning": null,
+        "mastercam_messages": null
+      }
+    },
+    {
+      "check": "created face posts the template FACE's program, apart from the program name, overcut and retract",
+      "status": "pass",
+      "detail": [
+        [
+          "(PROGRAM NAME - 07 TURNED SHAFT)",
+          "(PROGRAM NAME - 07 TURNED SHAFT TEMPLATE)"
+        ],
+        [
+          "G99 G1 X-.1425 F.01",
+          "G99 G1 X-.0825 F.01"
+        ],
+        [
+          "G0 Z.1",
+          "G0 Z.05"
+        ]
+      ]
+    },
+    {
+      "check": "create_lathe_rough: regenerated with motion, started at the face",
+      "status": "pass",
+      "detail": {
+        "id": 9,
+        "name": "ROUGH OD",
+        "type": "lathe_rough",
+        "regenerated": true,
+        "regenerated_before": [],
+        "nci_moves": 81,
+        "cycle_time": 60.7,
+        "tool": {
+          "number": 1,
+          "slot": 1,
+          "name": "OD ROUGH RIGHT - 80 DEG.",
+          "type": "lathe",
+          "offset": 1
+        },
+        "start": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "check": "nc_rough_created: one NC file, no post errors",
+      "status": "pass",
+      "detail": {
+        "files": [
+          {
+            "path": "<repo>\\tests\\live\\parts\\07 Turned Shaft\\results\\nc_rough_created\\07 Turned Shaft template.NC",
+            "bytes": 1744
+          }
+        ],
+        "post_errors": null,
+        "warning": null,
+        "mastercam_messages": null
+      }
+    },
+    {
+      "check": "created rough posts the template ROUGH OD's program, apart from the pass overlap",
+      "status": "pass",
+      "detail": [
+        [
+          "X1.8854",
+          "X1.9054"
+        ],
+        [
+          "X2.0268 Z-2.7243",
+          "X2.0468 Z-2.7243"
+        ],
+        [
+          "X1.7708",
+          "X1.7908"
+        ],
+        [
+          "X1.9123 Z-2.7243",
+          "X1.9323 Z-2.7243"
+        ],
+        [
+          "G3 X1.6563 Z-1.9963 K-.0362",
+          "G3 X1.6763 Z-2.0006 K-.0362"
+        ],
+        [
+          "G1 X1.7977 Z-1.9255",
+          "G1 X1.8177 Z-1.9299"
+        ],
+        [
+          "G1 X1.5417",
+          "G1 X1.5617"
+        ],
+        [
+          "X1.6831 Z-1.9243",
+          "X1.7031 Z-1.9243"
+        ],
+        [
+          "G2 X1.4271 Z-1.9944 I.0675 K.0576",
+          "G2 X1.4471 Z-1.995 I.0675 K.0576"
+        ],
+        [
+          "G1 X1.5685 Z-1.9237",
+          "G1 X1.5885 Z-1.9243"
+        ],
+        [
+          "G2 X1.3125 Z-1.9639 I.0887",
+          "G2 X1.3325 Z-1.9739 I.0887"
+        ],
+        [
+          "G1 X1.4539 Z-1.8932",
+          "G1 X1.4739 Z-1.9031"
+        ]
+      ]
+    },
+    {
+      "check": "nc_finish_created: one NC file, no post errors",
+      "status": "pass",
+      "detail": {
+        "files": [
+          {
+            "path": "<repo>\\tests\\live\\parts\\07 Turned Shaft\\results\\nc_finish_created\\07 Turned Shaft template.NC",
+            "bytes": 998
+          }
+        ],
+        "post_errors": null,
+        "warning": null,
+        "mastercam_messages": null
+      }
+    },
+    {
+      "check": "created finish posts the template FINISH OD's program (into the thread relief)",
+      "status": "pass",
+      "detail": []
+    },
+    {
+      "check": "create_lathe_groove: regenerated with motion",
+      "status": "pass",
+      "detail": {
+        "id": 11,
+        "name": "GROOVE",
+        "type": "lathe_groove",
+        "regenerated": true,
+        "regenerated_before": [],
+        "nci_moves": 3,
+        "cycle_time": 5.5,
+        "tool": {
+          "number": 4,
+          "slot": 4,
+          "name": "OD GROOVE CENTER - NARROW",
+          "type": "lathe",
+          "offset": 4
+        },
+        "start": [
+          1.75,
+          -2.3
+        ]
+      }
+    },
+    {
+      "check": "nc_groove_created: one NC file, no post errors",
+      "status": "pass",
+      "detail": {
+        "files": [
+          {
+            "path": "<repo>\\tests\\live\\parts\\07 Turned Shaft\\results\\nc_groove_created\\07 Turned Shaft template.NC",
+            "bytes": 598
+          }
+        ],
+        "post_errors": null,
+        "warning": null,
+        "mastercam_messages": null
+      }
+    },
+    {
+      "check": "created groove posts the template GROOVE's program",
+      "status": "pass",
+      "detail": []
+    },
+    {
+      "check": "... also regenerates with motion",
+      "status": "pass",
+      "detail": {
+        "id": 12,
+        "name": "GROOVE",
+        "type": "lathe_groove",
+        "regenerated": true,
+        "regenerated_before": [],
+        "nci_moves": 3,
+        "cycle_time": 0,
+        "tool": {
+          "number": 4,
+          "slot": 4,
+          "name": "OD GROOVE CENTER - NARROW",
+          "type": "lathe",
+          "offset": 4
+        },
+        "start": [
+          1.75,
+          -2.3
+        ]
+      }
+    },
+    {
+      "check": "... still regenerates with motion, from the face",
+      "status": "pass",
+      "detail": {
+        "id": 13,
+        "name": "ROUGH",
+        "type": "lathe_rough",
+        "regenerated": true,
+        "regenerated_before": [],
+        "nci_moves": 58,
+        "cycle_time": 173.1,
+        "tool": {
+          "number": 1,
+          "slot": 1,
+          "name": "OD ROUGH RIGHT - 80 DEG.",
+          "type": "lathe",
+          "offset": 1
+        },
+        "start": [
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "check": "create_lathe_rough on a solid: GeometryFailed naming it",
+      "status": "pass",
+      "detail": "Error executing tool create_lathe_rough: GeometryFailed: Entities [28] are not lines, arcs or splines: a lathe chain is the part's profile curves"
+    },
+    {
+      "check": "... and adds no operation",
+      "status": "pass",
+      "detail": 1
+    },
+    {
+      "check": "create_lathe_face in a mill machine group: NotLathe",
+      "status": "pass",
+      "detail": "Error executing tool create_lathe_face: NotLathe: Mastercam's active product is Mill3D, not lathe: activate a lathe machine group (create_machine_group product=lathe), with a Lathe license"
+    },
+    {
+      "check": "... and adds no operation",
+      "status": "pass",
+      "detail": 1
     },
     {
       "check": "timelapse video written",

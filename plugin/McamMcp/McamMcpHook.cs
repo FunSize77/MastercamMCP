@@ -56,6 +56,32 @@ namespace McamMcp
             return MCamReturn.NoErrors;
         }
 
+        /// <summary>"Send to KarlEdit" in the Add-Ins menu: post all operations and open them in KarlEdit's simulation.</summary>
+        public MCamReturn SendToKarlEdit(int param)
+        {
+            try
+            {
+                var empty = System.Text.Json.JsonDocument.Parse("{}").RootElement;
+                var r = (Result)Commands.KarlEditCommands.SendToKarlEdit(new Args(empty))!;
+                if (r.TryGetValue("karledit_missing", out var m) && m is string missing)
+                {
+                    MessageBox.Show(missing + "\n\nNC file: " + r["nc_file"] + "\nSetup file: " + r["setup_file"], "Send to KarlEdit",
+                        MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return MCamReturn.NoErrors;
+                }
+                if (r.TryGetValue("notes", out var n) && n is System.Collections.Generic.List<string> notes && notes.Count > 0)
+                    MessageBox.Show("Sent " + r["nc_file"] + " to KarlEdit.\n\n" + string.Join("\n", notes), "Send to KarlEdit",
+                        MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+            catch (Exception ex)
+            {
+                Log.Error("Send to KarlEdit failed", ex);
+                MessageBox.Show("Send to KarlEdit failed:\n\n" + ex.Message, "Send to KarlEdit", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return MCamReturn.ErrorOccurred;
+            }
+            return MCamReturn.NoErrors;
+        }
+
         /// <summary>"MCP Bridge - Stop" in the Add-Ins menu.</summary>
         public MCamReturn Stop(int param)
         {

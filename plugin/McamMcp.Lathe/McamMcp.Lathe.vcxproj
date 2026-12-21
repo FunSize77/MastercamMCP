@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  McamMcp.Lathe: the C++/CLI bridge between the C# add-in and the Mastercam C++ SDK (lathe operations).
+
+  Native files (pch.cpp, Native*.cpp) are compiled without /clr and include MFC and the SDK headers. Lathe.cpp is the
+  only managed file (/clr:netcore) and exposes McamMcp.Lathe.Lathe to the add-in.
+
+  Needs the Mastercam 2027 SDK (default $(MastercamDir)\sdk) and the C++ toolchain with MFC. Build:
+    MSBuild McamMcp.Lathe.vcxproj /p:Configuration=Release /p:Platform=x64 [/p:MastercamSdkDir=...\sdk\]
+-->
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Release|x64"><Configuration>Release</Configuration><Platform>x64</Platform></ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{8C3A51E2-6F0B-4C7E-9A1D-2B5E7F3C9D41}</ProjectGuid>
+    <Keyword>NetCoreCProj</Keyword>
+    <RootNamespace>McamMcpLathe</RootNamespace>
+    <TargetFramework>net10.0</TargetFramework>
+    <MastercamDir Condition="'$(MastercamDir)' == ''">C:\Program Files\mcam</MastercamDir>
+    <MastercamSdkDir Condition="'$(MastercamSdkDir)' == ''">$(MastercamDir)\sdk\</MastercamSdkDir>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+    <UseOfMfc>Dynamic</UseOfMfc>
+    <CharacterSet>Unicode</CharacterSet>
+    <PlatformToolset>v145</PlatformToolset>
+    <CLRSupport>NetCore</CLRSupport>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <PropertyGroup>
+    <TargetName>McamMcp.Lathe</TargetName>
+    <OutDir>$(ProjectDir)x64\Release\</OutDir>
+    <IntDir>$(ProjectDir)x64\obj\</IntDir>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
+    <ClCompile>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <PrecompiledHeaderFile>pch.h</PrecompiledHeaderFile>
+      <AdditionalIncludeDirectories>$(ProjectDir);$(MastercamSdkDir)interfaces;$(MastercamSdkDir)interfaces\BuildTools;$(MastercamSdkDir)interfaces\CAD;$(MastercamSdkDir)interfaces\CADUtil;$(MastercamSdkDir)interfaces\CAM;$(MastercamSdkDir)interfaces\CHookAPI;$(MastercamSdkDir)interfaces\Control;$(MastercamSdkDir)interfaces\Core;$(MastercamSdkDir)interfaces\CoreBase;$(MastercamSdkDir)interfaces\CoreModules;$(MastercamSdkDir)interfaces\CoreTool;$(MastercamSdkDir)interfaces\CoreUtilities;$(MastercamSdkDir)interfaces\CurveSurfGeom;$(MastercamSdkDir)interfaces\Database;$(MastercamSdkDir)interfaces\GUI;$(MastercamSdkDir)interfaces\GeomSld;$(MastercamSdkDir)interfaces\Graphics;$(MastercamSdkDir)interfaces\GuiBase;$(MastercamSdkDir)interfaces\JobSetup;$(MastercamSdkDir)interfaces\JobSetupCore;$(MastercamSdkDir)interfaces\Lathe;$(MastercamSdkDir)interfaces\MFCCoreModules;$(MastercamSdkDir)interfaces\MSurf;$(MastercamSdkDir)interfaces\MachineDef;$(MastercamSdkDir)interfaces\MachineDefApi;$(MastercamSdkDir)interfaces\ManagedUI.Controllers;$(MastercamSdkDir)interfaces\ManagedUI.Interop;$(MastercamSdkDir)interfaces\ManagedUI.Native;$(MastercamSdkDir)interfaces\Math;$(MastercamSdkDir)interfaces\McIPC;$(MastercamSdkDir)interfaces\McamLicense;$(MastercamSdkDir)interfaces\Mill;$(MastercamSdkDir)interfaces\Multiax;$(MastercamSdkDir)interfaces\ObservableFramework;$(MastercamSdkDir)interfaces\Post;$(MastercamSdkDir)interfaces\Simulator;$(MastercamSdkDir)interfaces\TestAutomation;$(MastercamSdkDir)interfaces\TlCore;$(MastercamSdkDir)interfaces\Tool;$(MastercamSdkDir)interfaces\ToolBase;$(MastercamSdkDir)interfaces\UI5Ax;$(MastercamSdkDir)interfaces\UICtrls;$(MastercamSdkDir)interfaces\WindowsCoreModules;$(MastercamSdkDir)interfaces\WindowsCoreUtilities;$(MastercamSdkDir)interfaces\Wire;$(MastercamSdkDir)interfaces\bnci;$(MastercamSdkDir)interfaces\systypes;$(MastercamSdkDir)interfaces\CAD\Solids;$(MastercamSdkDir)interfaces\CAD\GeomModelingKernel;$(MastercamSdkDir)interfaces\CAM\Turning\Operation;$(MastercamSdkDir)interfaces\JobSetup\Services;$(MastercamSdkDir)interfaces\JobSetupCore\Data;$(MastercamSdkDir)NGP\Core\gaf\base\misc\h;$(MastercamSdkDir)NGP\Core\h;$(MastercamSdkDir)3rdParty\BCGCBPro\src;$(MastercamSdkDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <PreprocessorDefinitions>WIN64;_WINDOWS;NDEBUG;_AFXEXT;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <LanguageStandard>stdcpp20</LanguageStandard>
+      <AdditionalOptions>/Zc:__cplusplus /bigobj %(AdditionalOptions)</AdditionalOptions>
+      <WarningLevel>Level3</WarningLevel>
+      <DisableSpecificWarnings>5240;%(DisableSpecificWarnings)</DisableSpecificWarnings>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <AdditionalLibraryDirectories>$(MastercamSdkDir)x64\release;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>Mastercam.lib;MCCore.lib;MCCoreBase.lib;MCLathe.lib;MCMill.lib;MCTool.lib;TlCore.lib;SysTypes.lib;Database.lib;MCGuiBase.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <!-- Native files: no /clr; MFC and the SDK through the precompiled header. -->
+    <ClCompile Include="pch.cpp"><CompileAsManaged>false</CompileAsManaged><PrecompiledHeader>Create</PrecompiledHeader></ClCompile>
+    <ClCompile Include="NativeOps.cpp"><CompileAsManaged>false</CompileAsManaged><PrecompiledHeader>Use</PrecompiledHeader></ClCompile>
+    <ClCompile Include="NativeSetup.cpp"><CompileAsManaged>false</CompileAsManaged><PrecompiledHeader>Use</PrecompiledHeader></ClCompile>
+    <ClCompile Include="NativeGeometry.cpp"><CompileAsManaged>false</CompileAsManaged><PrecompiledHeader>Use</PrecompiledHeader></ClCompile>
+    <ClCompile Include="NativeParams.cpp"><CompileAsManaged>false</CompileAsManaged><PrecompiledHeader>Use</PrecompiledHeader></ClCompile>
+    <!-- The managed facade: /clr:netcore, no SDK headers. -->
+    <ClCompile Include="Lathe.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="pch.h" />
+    <ClInclude Include="Native.h" />
+    <ClInclude Include="NativeInternal.h" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

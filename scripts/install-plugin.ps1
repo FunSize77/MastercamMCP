@@ -86,6 +86,18 @@ if ($Uninstall) {
 }
 
 if (-not $NoBuild) {
+    # The lathe bridge (C++/CLI over the Mastercam C++ SDK) is optional: it needs the SDK and the C++ build tools with
+    # MFC. Without it the add-in still builds, and its lathe commands answer LatheNotInstalled.
+    $sdkDir = Join-Path $MastercamDir 'sdk'
+    $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+    $msbuild = if (Test-Path $vswhere) { & $vswhere -latest -requires Microsoft.VisualStudio.Component.VC.ATLMFC -find 'MSBuild\**\Bin\MSBuild.exe' | Select-Object -First 1 }
+    if ((Test-Path $sdkDir) -and $msbuild) {
+        Write-Host "Building the lathe bridge ..."
+        & $msbuild (Join-Path $repo 'plugin\McamMcp.Lathe\McamMcp.Lathe.vcxproj') -p:Configuration=Release -p:Platform=x64 "-p:MastercamDir=$MastercamDir" -v:m -nologo
+        if ($LASTEXITCODE -ne 0) { throw "Lathe bridge build failed" }
+    } else {
+        Write-Warning "Lathe support skipped: Mastercam SDK not found ($sdkDir) or no C++ build tools with MFC."
+    }
     Write-Host "Building $project ..."
     dotnet build $project -c Release -nologo -v q -p:MastercamDir="$MastercamDir"
     if ($LASTEXITCODE -ne 0) { throw "Build failed" }
@@ -99,6 +111,13 @@ if (Test-Admin) {
     Copy-Item (Join-Path $outDir 'McamMcp.dll') $hookDir -Force
     Copy-Item (Join-Path $outDir 'McamMcp.pdb') $hookDir -Force -ErrorAction SilentlyContinue
     Copy-Item (Join-Path $outDir 'McamMcp.ft') $ftDest -Force
+    # The lathe bridge and the C++/CLI host shim it needs, when the add-in was built with them; otherwise remove any
+    # left from an earlier install, so the add-in matches its build.
+    foreach ($f in 'McamMcp.Lathe.dll', 'Ijwhost.dll') {
+        $src = Join-Path $outDir $f
+        if (Test-Path $src) { Copy-Item $src $hookDir -Force; Write-Host "Installed: $(Join-Path $hookDir $f)" }
+        else { Remove-Item (Join-Path $hookDir $f) -ErrorAction SilentlyContinue }
+    }
     Write-Host "Installed: $dllDest"
     Write-Host "Installed: $ftDest"
 } else {
