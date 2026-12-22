@@ -103,6 +103,7 @@ namespace McamMcp.Commands
             // 5. tools and holders, once per tool number
             var tools = new List<Result>();
             var holders = new List<string>();
+            var noHolder = new List<int>();
             foreach (var op in ops)
             {
                 var t = op.OperationTool;
@@ -118,8 +119,16 @@ namespace McamMcp.Commands
                     holders.Add("HOLDER END");
                 }
                 lines.Add(ToolLine(t, holderRef));
-                tools.Add(new Result { ["number"] = t.Number, ["name"] = t.Name, ["holder_segments"] = segs.Count });
+                // Mastercam's placeholder "Default Holder" (one 2 x 1 segment) is not the real holder either.
+                bool realHolder = segs.Count > 0 && !HolderName(opId).Equals("Default Holder", StringComparison.OrdinalIgnoreCase);
+                tools.Add(new Result { ["number"] = t.Number, ["name"] = t.Name, ["holder_segments"] = segs.Count, ["holder"] = realHolder ? HolderName(opId) : null });
+                if (!realHolder) noHolder.Add(t.Number);
             }
+            if (noHolder.Count > 0)
+                notes.Add($"No real holder for T{string.Join(", T", noHolder)}: KarlEdit cannot check holder collisions for {(noHolder.Count == 1 ? "it" : "them")}, " +
+                    "so a clean simulation does not prove the holder clears. Assign the holder in Mastercam and send again.");
+            if (tools.Count > noHolder.Count)
+                notes.Add("Tool lengths are Mastercam's overall length (BL), not the measured stick-out from the holder: check the gauge length before trusting holder clearance.");
             lines.AddRange(holders);
             lines.Add($"WCS ID1 X0 Y0 Z0 {unit}");
             File.WriteAllLines(setupPath, lines, new UTF8Encoding(false));
@@ -138,6 +147,7 @@ namespace McamMcp.Commands
                 ["part_solids"] = parts.Count,
                 ["karledit"] = opened,
                 ["posted"] = posted,
+                ["holder_check"] = noHolder.Count == 0 ? "all tools have holders" : $"incomplete: no holder for T{string.Join(", T", noHolder)}",
             };
             if (missing is not null) r["karledit_missing"] = missing;
             if (notes.Count > 0) r["notes"] = notes;

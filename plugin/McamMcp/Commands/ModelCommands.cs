@@ -19,6 +19,30 @@ namespace McamMcp.Commands
         private static double R(double v) => Math.Round(v, 6);
         private static double[] P(Point3D p) => new[] { R(p.x), R(p.y), R(p.z) };
 
+        /// <summary>A world box in a plane's coordinates (rows are the plane's axes in world): the bounds of its 8 corners.</summary>
+        internal static (double[] Lo, double[] Hi, bool Rotated) InWcs(MCView? wcs, Point3D min, Point3D max)
+        {
+            if (wcs is null) return (P(min), P(max), false);
+            var m = wcs.ViewMatrix;
+            var o = wcs.ViewOrigin;
+            var rows = new[] { m.Row1, m.Row2, m.Row3 };
+            var lo = new[] { double.MaxValue, double.MaxValue, double.MaxValue };
+            var hi = new[] { double.MinValue, double.MinValue, double.MinValue };
+            for (int i = 0; i < 8; i++)
+            {
+                double x = (i & 1) == 0 ? min.x : max.x, y = (i & 2) == 0 ? min.y : max.y, z = (i & 4) == 0 ? min.z : max.z;
+                for (int k = 0; k < 3; k++)
+                {
+                    double c = (x - o.x) * rows[k].x + (y - o.y) * rows[k].y + (z - o.z) * rows[k].z;
+                    lo[k] = Math.Min(lo[k], c);
+                    hi[k] = Math.Max(hi[k], c);
+                }
+            }
+            // Turned: some axis is not along a world axis.
+            bool rotated = rows.Any(r => new[] { Math.Abs(r.x), Math.Abs(r.y), Math.Abs(r.z) }.Max() < 1 - 1e-9);
+            return (lo.Select(R).ToArray(), hi.Select(R).ToArray(), rotated);
+        }
+
         // ------------------------------------------------------------------ state
 
         [Command("get_state", Description = "What Mastercam is set to right now: file, units, active machine/toolpath group, WCS/tool/construction planes (with work offsets), active level, selection, counts of entities/operations/dirty operations/tools.")]
@@ -279,21 +303,61 @@ namespace McamMcp.Commands
             return DescribePlane(stored);
         }
 
-        [Command("update_plane", Description = "Change a plane in the part. Args: name, origin [x,y,z] (world), work_offset (-1 = none), new_name, set (list of wcs, tool_plane, construction_plane).")]
+        [Command("update_plane", Description = "Change a plane in the part. Args: name, origin [x,y,z] (world), work_offset (-1 = none), new_name, set (list of wcs, tool_plane, construction_plane), update_operations (default true: the operations that use the plane get the change and are regenerated).")]
         public static object? UpdatePlane(Args a)
         {
             var v = Named(a.String("name"));
             if (v.ViewID <= 10 && (a.Has("origin") || a.Has("new_name")))
                 throw new CommandException($"'{v.ViewName}' is a system plane; create_plane makes a copy you can move", "ArgumentError");
             bool changed = false;
+            string oldName = v.ViewName;
             if (a.Has("origin")) { var o = a.Point("origin"); v.ViewOrigin = new Point3D(o[0], o[1], o.Length > 2 ? o[2] : 0); changed = true; }
             if (a.Has("work_offset")) { v.WorkOffsetNumber = (short)a.Int("work_offset"); changed = true; }
             if (a.OptString("new_name") is { } nn && nn != v.ViewName) { v.ViewName = nn; changed = true; } // never re-set the same name
             if (changed && !v.Commit()) throw new CommandException("Mastercam rejected the change", "CommitFailed");
             var stored = (SearchManager.GetViews() ?? Array.Empty<MCView>()).FirstOrDefault(x => x.ViewID == v.ViewID) ?? v;
+            // Read back: a system plane can refuse a change and still report success.
+            if (a.Has("work_offset") && stored.WorkOffsetNumber != (short)a.Int("work_offset"))
+                throw new CommandException($"Mastercam kept work offset {stored.WorkOffsetNumber} on '{stored.ViewName}'. Make a copy with create_plane and use that.", "NotKept");
             ApplyRoles(stored, a.OptStringArray("set"));
             ViewManager.RefreshPlanesManager();
-            return DescribePlane(stored);
+            var r = DescribePlane(stored);
+            if (changed && a.Bool("update_operations", true)) r["operations"] = UpdateOperationsUsing(stored, oldName);
+            return r;
+        }
+
+        /// <summary>
+        /// Each operation keeps its own copy of its WCS, tool and construction planes: a new work offset on the plane posted
+        /// the old one (E1 instead of E3) until every operation was changed too. Gives the operations that use the plane
+        /// (by id, or by its old name) the changed plane and regenerates them.
+        /// </summary>
+        private static Result UpdateOperationsUsing(MCView plane, string oldName)
+        {
+            bool Uses(MCView? v) => v is not null && (v.ViewID == plane.ViewID || string.Equals(v.ViewName?.Trim(), oldName.Trim(), StringComparison.OrdinalIgnoreCase));
+            var updated = new List<int>();
+            var skipped = new List<Result>();
+            foreach (var op in SearchManager.GetOperations() ?? Array.Empty<Operation>())
+            {
+                bool wcs = Uses(op.WCS), tp = Uses(op.ToolPlane), cp = Uses(op.ConstructionPlane);
+                if (!wcs && !tp && !cp) continue;
+                int id = op.GetOperationID();
+                string? why = op.Locked ? "locked" : OperationCommands.GenericOp(op) ? "read-only through the API (3D high speed)" : null;
+                if (why is not null) { skipped.Add(new Result { ["id"] = id, ["name"] = op.Name, ["reason"] = why }); continue; }
+                if (wcs) op.WCS = plane;
+                if (tp) op.ToolPlane = plane;
+                if (cp) op.ConstructionPlane = plane;
+                if (!ToolpathCommands.CommitOp(op)) { skipped.Add(new Result { ["id"] = id, ["name"] = op.Name, ["reason"] = "Mastercam rejected the change" }); continue; }
+                op.Regenerate();
+                updated.Add(id);
+            }
+            OperationsManager.RefreshOperationsManager(true);
+            var r = new Result { ["updated"] = updated };
+            if (skipped.Count > 0)
+            {
+                r["not_updated"] = skipped;
+                r["warning"] = $"{skipped.Count} operation(s) using this plane still have the old plane and post its old values. Change them in Mastercam.";
+            }
+            return r;
         }
 
         [Command("set_planes", Description = "Set the current planes. Args: wcs, tool_plane, construction_plane (plane names, incl. top/front/...), or all (one name for all three). New operations take the tool plane; the WCS decides the coordinates posted.")]
@@ -461,8 +525,13 @@ namespace McamMcp.Commands
                     var e = OperationsManager.GetOperationExtents(id);
                     if (e.IsDataValid)
                     {
-                        r["wcs_min"] = P(e.WcsMin);
-                        r["wcs_max"] = P(e.WcsMax);
+                        // Mastercam's WcsMin/WcsMax came back equal to the world values with the WCS at Z2.875, so the WCS
+                        // extents are worked out here: the world box's corners in the operation's WCS.
+                        var (lo, hi, rotated) = InWcs(op.WCS, e.WorldMin, e.WorldMax);
+                        r["wcs"] = op.WCS?.ViewName;
+                        r["wcs_min"] = lo;
+                        r["wcs_max"] = hi;
+                        if (rotated) r["wcs_note"] = "The WCS is turned against the world axes: these are the bounds of the world box's corners in the WCS, so they can be larger than the toolpath.";
                         r["world_min"] = P(e.WorldMin);
                         r["world_max"] = P(e.WorldMax);
                     }

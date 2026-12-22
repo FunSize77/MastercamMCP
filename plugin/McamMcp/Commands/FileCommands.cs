@@ -3,7 +3,11 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
+using System.Linq;
+using Mastercam.Database;
 using Mastercam.IO;
+using Mastercam.Operations;
+using Mastercam.Support;
 
 namespace McamMcp.Commands
 {
@@ -72,14 +76,63 @@ namespace McamMcp.Commands
                 path = Paths.PrepareOutputFile(path, ".mcam");
                 if (File.Exists(path) && !a.Bool("overwrite", false))
                     throw new CommandException($"'{path}' exists; pass overwrite=true to replace it, or use another name", "FileExists");
+                string oldBase = Path.GetFileNameWithoutExtension(FileManager.CurrentFileName ?? "");
                 ok = FileManager.SaveAs(path, true);
                 // After importing (e.g. a STEP) Mastercam keeps the import as the current file name, so a later plain
                 // save (and the post's MCAM FILE header) would go to the import. Point the session at the saved .mcam.
                 if (ok && !string.Equals(FileManager.CurrentFileName, path, StringComparison.OrdinalIgnoreCase))
                     FileManager.CurrentFileName = path;
+                if (ok)
+                {
+                    var nci = RenameNci(oldBase, Path.GetFileNameWithoutExtension(path));
+                    if (nci.TryGetValue("renamed", out var n) && n is int count && count > 0) ok = FileManager.Save(true);
+                    if (!ok) throw new CommandException($"Save failed for '{path}'", "SaveFailed");
+                    var saved = new Result { ["saved"] = path, ["bytes"] = new FileInfo(path).Length };
+                    if (nci.Count > 0) saved["nci"] = nci;
+                    if (nci.TryGetValue("warning", out var w)) saved["warning"] = w;
+                    return saved;
+                }
             }
             if (!ok) throw new CommandException($"Save failed for '{path}'", "SaveFailed");
             return new Result { ["saved"] = path, ["bytes"] = new FileInfo(path).Length };
+        }
+
+        /// <summary>
+        /// Save As leaves each operation's NCI name on the old file name, while new operations take the new one, and the
+        /// post then wrote two NC files from one job. Operations whose NCI file is named after the old file follow the new name.
+        /// </summary>
+        private static Result RenameNci(string oldBase, string newBase)
+        {
+            var r = new Result();
+            if (oldBase.Length == 0 || string.Equals(oldBase, newBase, StringComparison.OrdinalIgnoreCase)) return r;
+            int renamed = 0;
+            var notRenamed = new List<Result>();
+            foreach (var op in SearchManager.GetOperations() ?? Array.Empty<Operation>())
+            {
+                string? nci = SystemCommands.Safe(() => op.NCIName) as string;
+                if (string.IsNullOrEmpty(nci) || !string.Equals(Path.GetFileNameWithoutExtension(nci), oldBase, StringComparison.OrdinalIgnoreCase)) continue;
+                string? why = op.Locked ? "locked" : OperationCommands.GenericOp(op) ? "read-only through the API (3D high speed)" : null;
+                if (why is null)
+                {
+                    op.NCIName = Path.Combine(Path.GetDirectoryName(nci) ?? "", newBase + Path.GetExtension(nci));
+                    if (ToolpathCommands.CommitOp(op)) { renamed++; continue; }
+                    why = "Mastercam rejected the change";
+                }
+                notRenamed.Add(new Result { ["id"] = op.GetOperationID(), ["name"] = op.Name, ["nci_name"] = nci, ["reason"] = why });
+            }
+            if (renamed > 0)
+            {
+                r["renamed"] = renamed;
+                // A new NCI name has no NCI file yet, so Mastercam marks the operations dirty. Regenerating here could take
+                // minutes on a big job; post_process / regenerate_operations do it.
+                r["note"] = "The renamed operations show as dirty until they are regenerated (post_process does that first).";
+            }
+            if (notRenamed.Count > 0)
+            {
+                r["not_renamed"] = notRenamed;
+                r["warning"] = $"{notRenamed.Count} operation(s) still write '{oldBase}.nci', so posting writes a second NC file under the old name. Rename their NCI file in Mastercam.";
+            }
+            return r;
         }
 
         /// <summary>
@@ -92,7 +145,7 @@ namespace McamMcp.Commands
             [".sat"] = "ACIS", [".stl"] = "STL", [".dxf"] = "DXF",
         };
 
-        [Command("export_file", Description = "Export the part to CAD (STEP .step/.stp, Parasolid .x_t/.x_b, ACIS .sat, STL .stl, DXF .dxf). The open .mcam stays the current file. Args: path, overwrite (default false).")]
+        [Command("export_file", Description = "Export the part to CAD (STEP .step/.stp, Parasolid .x_t/.x_b, ACIS .sat, STL .stl, DXF .dxf). The open .mcam stays the current file. Args: path, overwrite (default false), visible_only (default true: entities on hidden levels or blanked are left out), levels (only these levels).")]
         public static object? ExportFile(Args a)
         {
             string path = Paths.Normalize(a.String("path"));
@@ -102,13 +155,48 @@ namespace McamMcp.Commands
             if (File.Exists(path) && !a.Bool("overwrite", false))
                 throw new CommandException($"'{path}' exists; pass overwrite=true to replace it, or use another name", "FileExists");
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+
+            // Save As writes every entity: a stock solid on a hidden level went into the customer's STEP. Unless asked for
+            // everything, only what is on screen (or on the given levels) is written, through Save Some on a selection.
+            var all = SearchManager.GetGeometry() ?? Array.Empty<Geometry>();
+            int[]? levels = a.OptIntArray("levels");
+            bool everything = !a.Bool("visible_only", true) && levels is null;
+            bool Wanted(Geometry g) => levels is not null ? levels.Contains(g.Level) : !g.Blanked && LevelsManager.IsLevelVisible(g.Level);
+            var keep = everything ? all : all.Where(Wanted).ToArray();
+            if (keep.Length == 0) throw new CommandException(levels is not null ? $"Nothing on level(s) {string.Join(", ", levels)}" : "Nothing visible to export", "NothingToExport");
+            var left = all.Length - keep.Length;
+
             string current = FileManager.CurrentFileName;
-            bool ok = FileManager.SaveAs(path, false);
+            bool ok;
+            if (left == 0) ok = FileManager.SaveAs(path, false);
+            else
+            {
+                var was = all.Where(g => g.Selected).Select(g => g.GetEntityID()).ToHashSet();
+                try
+                {
+                    ToolpathCommands.ClearChaining();
+                    foreach (var g in keep) { g.Selected = true; g.Commit(); }
+                    ok = FileManager.SaveSome(path, false);
+                }
+                finally
+                {
+                    foreach (var g in SearchManager.GetGeometry() ?? Array.Empty<Geometry>())
+                    {
+                        bool want = was.Contains(g.GetEntityID());
+                        if (g.Selected != want) { try { g.Selected = want; g.Commit(); } catch { /* ignore */ } }
+                    }
+                }
+                if (!ok || !File.Exists(path) || new FileInfo(path).Length == 0)
+                    throw new CommandException($"Mastercam did not write '{path}' from the {keep.Length} entities to export. {left} entities on hidden levels " +
+                        "(or blanked) would be included by a full export: pass visible_only=false only if they belong in the file.", "ExportFailed");
+            }
             if (!string.Equals(FileManager.CurrentFileName, current, StringComparison.OrdinalIgnoreCase))
                 FileManager.CurrentFileName = current; // an export must not redirect later saves
             if (!ok || !File.Exists(path) || new FileInfo(path).Length == 0)
                 throw new CommandException($"Mastercam did not write '{path}'", "ExportFailed");
-            return new Result { ["exported"] = path, ["format"] = format, ["bytes"] = new FileInfo(path).Length };
+            var r = new Result { ["exported"] = path, ["format"] = format, ["bytes"] = new FileInfo(path).Length, ["entities"] = keep.Length };
+            if (left > 0) r["left_out"] = levels is not null ? $"{left} entities on other levels" : $"{left} entities on hidden levels or blanked";
+            return r;
         }
 
         [Command("screenshot", Description = "Capture the graphics window to a PNG. Args: path (optional), view (top, front, back, bottom, left, right, iso, trimetric, iso_reverse; default: current), fit (bool, default true).")]

@@ -24,8 +24,15 @@ def flag_post_errors(posted: Any) -> Any:
     if not isinstance(posted, dict):
         return posted
     messages = posted.get("mastercam_messages") or []
-    if any("errors were detected during posting" in str(m.get("text", "")).lower() for m in messages):
-        note = "The post processor reported errors (often a tool plane the machine cannot reach). Do not run this program until they are explained."
+    details = [str(m) for m in posted.get("post_messages") or []]
+    dialog = any("errors were detected during posting" in str(m.get("text", "")).lower() for m in messages)
+    # The .err log also holds informational lines: only errors (or the dialog) flag the post.
+    if dialog or any(re.search(r"error|run time|fatal", d, re.I) for d in details):
+        if details:
+            shown = "; ".join(details[:10]) + (f" (+{len(details) - 10} more in post_messages)" if len(details) > 10 else "")
+            note = f"The post processor reported: {shown}. Do not run this program until these are explained."
+        else:
+            note = "The post processor reported errors (often a tool plane the machine cannot reach), but its log (.err next to the NC file) was not found. Do not run this program until they are explained."
         posted["post_errors"] = True
         posted["warning"] = f"{posted['warning']} {note}" if posted.get("warning") else note
     if posted.get("unreachable_planes"):

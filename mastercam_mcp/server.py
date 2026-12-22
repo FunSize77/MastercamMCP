@@ -329,11 +329,14 @@ def create_server(bridge: Transport | None = None, tools: str | None = None) -> 
     async def export_file(
         path: Annotated[str, Field(description="Absolute path ending in .step/.stp, .x_t/.x_b (Parasolid), .sat, .stl or .dxf")],
         overwrite: Annotated[bool, Field(description="Replace an existing file")] = False,
+        visible_only: Annotated[bool, Field(description="Leave out geometry on hidden levels (default). False exports every level")] = True,
+        levels: Annotated[list[int] | None, Field(description="Export only these level numbers (overrides visible_only)")] = None,
     ) -> dict:
         """Export the part's geometry to a CAD file (e.g. STEP for a customer or a fixture designer). The open .mcam
-        stays the current file."""
+        stays the current file. By default only visible levels are exported (fixtures, stock models and construction
+        geometry on hidden levels stay out); the result says how many entities were exported and left_out."""
         p = str(await run_sync(lambda: check_path(path, extensions=frozenset({".step", ".stp", ".x_t", ".x_b", ".sat", ".stl", ".dxf"}))))
-        return await call("export_file", {"path": p, "overwrite": overwrite}, timeout=600)
+        return await call("export_file", op_args(path=p, overwrite=overwrite, visible_only=visible_only, levels=levels), timeout=600)
 
     @tool(read_only=True)
     async def screenshot(
@@ -523,9 +526,13 @@ def create_server(bridge: Transport | None = None, tools: str | None = None) -> 
         work_offset: Annotated[int | None, Field(ge=-1, description="0 = G54, 1 = G55, ... (-1 = none)")] = None,
         new_name: str | None = None,
         set: Annotated[list[str] | None, Field(description="Make it current: any of wcs, tool_plane, construction_plane")] = None,
+        update_operations: Annotated[bool, Field(description="Also update operations that use this plane (their own copies keep the old origin/work offset otherwise), then regenerate them")] = True,
     ) -> dict:
-        """Move, renumber or rename a plane you created (system planes can only get a work offset)."""
-        return await call("update_plane", {"name": name, "origin": origin, "work_offset": work_offset, "new_name": new_name, "set": set})
+        """Move, renumber or rename a plane you created (system planes can only get a work offset). Operations keep
+        their own copy of a plane, so by default the operations using it are updated too: see operations.updated /
+        not_updated in the result."""
+        return await call("update_plane", {"name": name, "origin": origin, "work_offset": work_offset, "new_name": new_name, "set": set,
+                                           "update_operations": update_operations}, timeout=LONG)
 
     @tool(idempotent=True)
     async def set_planes(
@@ -591,7 +598,8 @@ def create_server(bridge: Transport | None = None, tools: str | None = None) -> 
     # ------------------------------------------------------------------ operations / tools
     @tool(read_only=True)
     async def list_operations(group_id: Annotated[int | None, Field(description="Only this toolpath group")] = None) -> list:
-        """Operations in the Toolpaths Manager: id, name, type, tool, spindle/feeds, dirty/locked status."""
+        """Operations in the Toolpaths Manager: id, index (1-based position, the order they post in), name, type,
+        tool, spindle/feeds, dirty/locked status. Ids are not positions: use index for order."""
         return await call("list_operations", {"group_id": group_id})
 
     @tool(read_only=True)
@@ -902,6 +910,7 @@ def create_server(bridge: Transport | None = None, tools: str | None = None) -> 
         shoulder_length: Annotated[float | None, Field(gt=0)] = None,
         flutes: Annotated[int | None, Field(ge=1)] = None,
         tip_angle: Annotated[float | None, Field(gt=0, lt=180)] = None,
+        tip_diameter: Annotated[float | None, Field(ge=0, description="chamfer_mill only: diameter of the flat tip (0 = sharp). Mastercam's default moves the toolpath, so always give it")] = None,
         threads: Annotated[float | None, Field(gt=0, description="Taps: threads per inch (pitch in mm for metric parts). Required for taps to post a feed")] = None,
         name: str | None = None,
         rpm: Speed = None,
@@ -911,10 +920,11 @@ def create_server(bridge: Transport | None = None, tools: str | None = None) -> 
         length_offset: Annotated[int | None, Field(ge=0)] = None,
         diameter_offset: Annotated[int | None, Field(ge=0)] = None,
     ) -> dict:
-        """Create a tool in the open part (units follow the part). Its rpm/feeds become the default for toolpaths that use it."""
+        """Create a tool in the open part (units follow the part). Its rpm/feeds become the default for toolpaths that use it.
+        A number that is already used is refused (AlreadyExists): two tools with one number post the same T."""
         return await call("create_tool", op_args(
             type=type, diameter=diameter, number=number, corner_radius=corner_radius, flute_length=flute_length, length=length,
-            shoulder_length=shoulder_length, flutes=flutes, tip_angle=tip_angle, threads=threads, name=name, rpm=rpm, feed=feed,
+            shoulder_length=shoulder_length, flutes=flutes, tip_angle=tip_angle, tip_diameter=tip_diameter, threads=threads, name=name, rpm=rpm, feed=feed,
             plunge_feed=plunge_feed, retract_feed=retract_feed, length_offset=length_offset, diameter_offset=diameter_offset,
         ))
 
@@ -974,7 +984,8 @@ def create_server(bridge: Transport | None = None, tools: str | None = None) -> 
         name: str | None = None,
         parameters: ParamsArg = None,
     ) -> dict:
-        """Create and regenerate a 2D pocket (closed chains; chains inside others are islands)."""
+        """Create and regenerate a 2D pocket (closed chains; chains inside others are islands). A helix entry is sized
+        to fit the narrowest pocket (entry.max_radius); when there is no room for one it becomes a ramp, with a warning."""
         if finish is True:
             finish = {}
         return await call("create_pocket", op_args(
@@ -1155,7 +1166,8 @@ def create_server(bridge: Transport | None = None, tools: str | None = None) -> 
         ids: Annotated[list[int] | None, Field(description="Only post these operations (default: all)")] = None,
         also_nci: bool = False,
     ) -> dict:
-        """Post-process toolpaths to G-code with the machine group's post. Regenerates dirty operations first."""
+        """Post-process toolpaths to G-code with the machine group's post. Regenerates dirty operations first.
+        post_messages lists what the post processor logged (its .err file); errors there set post_errors."""
         d = None if output_dir is None else str(await run_sync(lambda: check_path(output_dir)))
         # Regenerate the way Mastercam's toolbar does first: the add-in's own fallback cannot do lathe or rest-material ops.
         await run_sync(lambda: workflows.regenerate(get_bridge(), ids, only_dirty=True))

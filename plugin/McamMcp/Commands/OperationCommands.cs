@@ -17,13 +17,19 @@ namespace McamMcp.Commands
         {
             int? group = a.Has("group_id") ? a.Int("group_id") : null;
             var list = new List<Result>();
+            int index = 0;
             foreach (var id in AllIds())
             {
+                index++; // position in the Toolpaths Manager (the posting order), counted over all groups
+                Result? r = null;
                 if (SearchManager.GetOperation(id) is { } op)
                 {
-                    if (group is null || op.GroupNumber == group) list.Add(Describe(op));
+                    if (group is null || op.GroupNumber == group) r = Describe(op);
                 }
-                else if (Data(id) is { } d && (group is null || d.ToolpathGroupID == group)) list.Add(DescribeData(d));
+                else if (Data(id) is { } d && (group is null || d.ToolpathGroupID == group)) r = DescribeData(d);
+                if (r is null) continue;
+                r["index"] = index;
+                list.Add(r);
             }
             return list;
         }
@@ -117,7 +123,14 @@ namespace McamMcp.Commands
             return (tools ?? Array.Empty<Tool>()).Select(DescribeTool).ToList();
         }
 
-        internal static Result DescribeTool(Tool t) => new()
+        internal static Result DescribeTool(Tool t)
+        {
+            var r = DescribeToolBase(t);
+            if (t is Mastercam.Tools.ChamferMillTool) r["tip_diameter"] = SystemCommands.Safe(() => Math.Round(t.MillToolAttributes.TipDia, 6));
+            return r;
+        }
+
+        private static Result DescribeToolBase(Tool t) => new()
         {
             ["number"] = t.Number,
             ["slot"] = t.Slot,
@@ -415,6 +428,7 @@ namespace McamMcp.Commands
         public static object? UpdateOperation(Args a)
         {
             var op = EditableOp(a.Int("id"));
+            var order = AllIds();
             // A locked operation only accepts unlocking (alone or together with other changes).
             bool unlocking = a.Has("locked") && !a.Bool("locked");
             if (!unlocking && a.Raw.EnumerateObject().Any(p => p.Name is not ("id" or "locked"))) RequireUnlocked(op);
@@ -430,7 +444,21 @@ namespace McamMcp.Commands
             var r = Describe(op);
             // Renaming or (un)locking alone changes no toolpath.
             if (a.Raw.EnumerateObject().Any(p => p.Name is not ("id" or "name" or "locked"))) RegenerateEdited(op, r);
+            NoteOrderChange(order, r);
             return r;
+        }
+
+        /// <summary>
+        /// Adds order_changed when the Toolpaths Manager order is not what it was before an edit. After editing five
+        /// operations the post put T8 before T7, and nothing had said the order changed.
+        /// </summary>
+        internal static void NoteOrderChange(int[] before, Result r)
+        {
+            var after = AllIds();
+            if (before.SequenceEqual(after)) return;
+            r["order_changed"] = after.Select((id, i) => new Result { ["index"] = i + 1, ["id"] = id, ["name"] = NameOf(id) }).ToList();
+            string note = "The order of the operations changed (order_changed); it is the posting order. Use move_operations to put it back.";
+            r["warning"] = r.TryGetValue("warning", out var w) ? $"{w} {note}" : note;
         }
 
         /// <summary>Mastercam's lock protects an operation in the Toolpaths Manager, but the API changes it anyway.</summary>
@@ -516,11 +544,25 @@ namespace McamMcp.Commands
             if (written.Count == 0)
                 throw new CommandException($"Posting finished but no NC file appeared in '{outDir}'. Check the machine definition has a post processor and see the Mastercam event log.", "PostFailed");
             var r = new Result { ["output_dir"] = outDir, ["files"] = written, ["operations_posted"] = opIds.Length };
+            // The "errors were detected" dialog is answered No; the reasons are in the post's log (<NC name>.err).
+            if (PostLogMessages(written.Select(w => (string)w["path"]!), started) is { Count: > 0 } postMessages)
+                r["post_messages"] = postMessages;
+            // One job, two NCI names (operations made before and after a Save As): the post writes one NC file per name,
+            // each with only part of the job.
+            var nciNames = opIds.Select(id => SystemCommands.Safe(() => SearchManager.GetOperation(id)?.NCIName ?? Data(id)?.NCIName) as string)
+                .Where(n => !string.IsNullOrEmpty(n)).Select(n => Path.GetFileNameWithoutExtension(n!)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if (nciNames.Count > 1)
+            {
+                r["nci_names"] = nciNames;
+                r["warning"] = $"The operations write {nciNames.Count} NCI files ({string.Join(", ", nciNames)}), so each NC file holds only part of the job. " +
+                    "Save As under the job's name renames them (save_file path), or rename the NCI file in Mastercam, then post again.";
+            }
             var stale = opIds.Where(IsDirty).ToList();
             if (stale.Count > 0)
             {
                 r["dirty_operations"] = stale;
-                r["warning"] = $"Operations {string.Join(", ", stale)} failed to regenerate and posted no motion. Fix them (see messages) and post again before running this program.";
+                string note = $"Operations {string.Join(", ", stale)} failed to regenerate and posted no motion. Fix them (see messages) and post again before running this program.";
+                r["warning"] = r.TryGetValue("warning", out var w1) ? $"{w1} {note}" : note;
             }
             if (UnreachablePlanes(ops, written.Select(w => (string)w["path"]!)) is { } planes)
             {
@@ -566,6 +608,41 @@ namespace McamMcp.Commands
                 ["normal"] = new[] { Math.Round(p.n.x, 6), Math.Round(p.n.y, 6), Math.Round(p.n.z, 6) },
                 ["rotary_axis_letter"] = letters.First().ToString(),
             }).ToList();
+        }
+
+        /// <summary>
+        /// The post processor logs to &lt;NC name&gt;.err next to the NC file: start/finish lines, then one line per runtime
+        /// error ("RUN TIME -OPID(10)- Only single-axis rotation is allowed!"). Returns those lines, without the timestamps
+        /// and the routine status lines.
+        /// </summary>
+        private static List<string> PostLogMessages(IEnumerable<string> files, DateTime since)
+        {
+            var routine = new[] { "post processor execution initialized", "unencrypted input file", "encrypted input file",
+                "loading input files was successful", "was successful", "successful completion of post processor execution" };
+            var logs = files.Where(f => !f.EndsWith(".err", StringComparison.OrdinalIgnoreCase))
+                .Select(f => Path.ChangeExtension(f, ".err"))
+                .Concat(files.Where(f => f.EndsWith(".err", StringComparison.OrdinalIgnoreCase)))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Where(f => File.Exists(f) && File.GetLastWriteTime(f) >= since);
+            var lines = new List<string>();
+            foreach (var log in logs)
+            {
+                string[] text;
+                try { text = File.ReadAllLines(log); } catch { continue; }
+                for (int i = 0; i < text.Length; i++)
+                {
+                    // "16 Dec 2026 01:47:47 PM - message"
+                    string line = text[i];
+                    int dash = line.IndexOf(" - ", StringComparison.Ordinal);
+                    string msg = (dash >= 0 && dash < 30 ? line.Substring(dash + 3) : line).Trim();
+                    if (msg.Length == 0) continue;
+                    if (routine.Any(s => msg.IndexOf(s, StringComparison.OrdinalIgnoreCase) >= 0)) continue;
+                    if (msg.EndsWith(".pst", StringComparison.OrdinalIgnoreCase) || msg.EndsWith(".psm", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (!lines.Contains(msg)) lines.Add(msg);
+                    if (lines.Count >= 200) return lines;
+                }
+            }
+            return lines;
         }
 
         private static Dictionary<string, DateTime> Snapshot(string dir) =>

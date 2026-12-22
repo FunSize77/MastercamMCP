@@ -295,7 +295,10 @@ namespace McamMcp.Commands
                 ViewManager.CPlane = plane;
                 ToolpathCommands.ClearChaining();
                 // ChainGeometry can also return chains of curves chained earlier: keep the ones made of these curves only.
-                var chains = (ChainManager.ChainGeometry(geo) ?? Array.Empty<Chain>())
+                // Curves on a hidden level gave "0 chains"; their levels are shown while chaining.
+                Chain[] raw;
+                using (new ToolpathCommands.LevelsShown(geo)) raw = ChainManager.ChainGeometry(geo) ?? Array.Empty<Chain>();
+                var chains = raw
                     .Where(c => (ChainManager.GetGeometryInChain(c) ?? Array.Empty<CurveGeometry>()).All(g => wanted.Contains(g.GetEntityID())))
                     .ToArray();
                 if (chains.Length != 1)
