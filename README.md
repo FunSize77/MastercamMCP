@@ -7,8 +7,10 @@ It is a standard MCP server, not tied to one AI vendor: it works with any MCP cl
 Cursor, VS Code, Windsurf, OpenAI Codex CLI, Gemini CLI, LM Studio, ...) and any model that can call tools, including
 local models (see `examples/ollama_agent.py`). Tested: Claude, and a 4B local Gemma model through Ollama.
 
-**Version 1.3.1** fixes a startup crash when Mastercam initializes NetScripting after the MCP bridge.
-The bridge now uses the UI thread's WPF dispatcher without creating a Windows Forms control during startup.
+**Version 1.3.2** stops tools from reporting success while the result was wrong: duplicate tool numbers, chamfer mill
+tip diameters, pocket helix entries that did not fit, plane work offsets that did not reach the operations, hidden
+levels in exports and two NCI files after Save As. Post processor errors now come back with their text
+(`post_messages`).
 See [docs/FEATURES.md](docs/FEATURES.md)
 for the full feature map and roadmap (machine/control definitions, simulation, post editing, ...).
 
@@ -37,9 +39,9 @@ MCP client ──stdio──> mastercam_mcp (Python, FastMCP)
 
 ## Install
 
-### Upgrading to 1.3.1
+### Upgrading to 1.3.2
 
-Close Mastercam and install the add-in from the 1.3.1 release ZIP. Updating only the Python package
+Close Mastercam and install the add-in from the 1.3.2 release ZIP. Updating only the Python package
 leaves the old bridge DLL installed. If you use automatic startup, check the startup add-in path under
 Configuration > Start/Exit. It must point to the same McamMcp.dll as the local installation.
 An older network copy can produce an "Assembly with same name is already loaded" error.

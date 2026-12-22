@@ -159,7 +159,7 @@ namespace McamMcp::Lathe
     public ref class Lathe abstract sealed
     {
     public:
-        static String^ Version() { return "1.3.1"; }
+        static String^ Version() { return "1.3.2"; }
 
         static array<LatheOpInfo>^ ListOperations()
         {
