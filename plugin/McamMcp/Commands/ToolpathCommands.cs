@@ -62,6 +62,17 @@ namespace McamMcp.Commands
 
             var existing = SearchManager.GetTools() ?? Array.Empty<Tool>();
             int number = a.OptInt("number", existing.Length == 0 ? 1 : existing.Max(t => t.Number) + 1);
+            // Mastercam takes a second tool with a number already used, and from then on tool_number picks the first one:
+            // a new T4 chamfer mill was created, and the contour asked for T4 got the old 1/32 ball.
+            if (existing.FirstOrDefault(t => t.Number == number) is { } taken)
+                throw new CommandException($"Tool number {number} is already used by '{taken.Name}' ({taken.GetType().Name}, diameter {taken.Diameter:0.####}). " +
+                    "Use another number, or that tool (list_tools).", "AlreadyExists");
+            if (a.Has("flute_length") && a.Has("length") && a.Double("flute_length") > a.Double("length"))
+                throw new CommandException($"flute_length {a.Double("flute_length")} is longer than the overall length {a.Double("length")}", "ArgumentError");
+            if (a.Has("tip_diameter") && cls != typeof(Mastercam.Tools.ChamferMillTool))
+                throw new CommandException($"tip_diameter applies to chamfer mills, not {type}", "ArgumentError");
+            if (a.Has("tip_diameter") && (a.Double("tip_diameter") < 0 || a.Double("tip_diameter") >= dia))
+                throw new CommandException($"tip_diameter must be at least 0 and smaller than the diameter {dia}", "ArgumentError");
 
             var tool = (Tool)Activator.CreateInstance(cls)!;
             tool.Diameter = dia;
@@ -85,9 +96,21 @@ namespace McamMcp.Commands
                     ?? throw new CommandException($"'threads' applies to taps, not {type}", "ArgumentError");
                 tp.SetValue(tool, Convert.ChangeType(a.Double("threads"), tp.PropertyType));
             }
+            // A chamfer mill's flat tip moves the toolpath: Mastercam's default (.100 in an inch part) was applied silently
+            // and put an engraved line outside its keyway.
+            if (a.Has("tip_diameter"))
+            {
+                var m = tool.MillToolAttributes;
+                m.TipDia = a.Double("tip_diameter");
+                tool.MillToolAttributes = m;
+            }
             tool.Name = a.OptString("name") ?? DefaultToolName(type, dia);
             if (!tool.Commit()) throw new CommandException("Mastercam rejected the tool", "CommitFailed");
-            return OperationCommands.DescribeTool(tool);
+            var r = OperationCommands.DescribeTool(tool);
+            if (tool is Mastercam.Tools.ChamferMillTool && !a.Has("tip_diameter"))
+                r["warning"] = $"tip_diameter was not given: Mastercam's default tip diameter {r["tip_diameter"]} is used, and it moves the toolpath. " +
+                    "Pass the tool's real tip diameter.";
+            return r;
         }
 
         private static string DefaultToolName(string type, double dia)
@@ -96,9 +119,16 @@ namespace McamMcp.Commands
             return $"{size} {type.Replace('_', ' ').ToUpperInvariant()}";
         }
 
-        internal static Tool FindTool(int number) =>
-            (SearchManager.GetTools() ?? Array.Empty<Tool>()).FirstOrDefault(t => t.Number == number)
-            ?? throw new CommandException($"No tool number {number} in the part. create_tool first (or list_tools).", "NotFound");
+        internal static Tool FindTool(int number)
+        {
+            var hits = (SearchManager.GetTools() ?? Array.Empty<Tool>()).Where(t => t.Number == number).ToList();
+            if (hits.Count == 0) throw new CommandException($"No tool number {number} in the part. create_tool first (or list_tools).", "NotFound");
+            // Two tools with one number (made in Mastercam or by an older version): picking either could cut with the wrong one.
+            if (hits.Count > 1)
+                throw new CommandException($"The part has {hits.Count} tools numbered {number}: {string.Join("; ", hits.Select(t => $"'{t.Name}' ({t.GetType().Name}, diameter {t.Diameter:0.####})"))}. " +
+                    "Renumber one in Mastercam's Tool Manager first.", "AmbiguousTool");
+            return hits[0];
+        }
 
         // ------------------------------------------------------------------ toolpaths
 
@@ -203,8 +233,81 @@ namespace McamMcp.Commands
                 if (d.FinishStep is { } fs) dc.FinishStep = fs;
                 op.DepthCuts = dc;
             }
-            op.SetChainArray(Chains(op, a, closedOnly: true));
-            return Finish(op, a, "Pocket", baseline);
+            var chains = Chains(op, a, closedOnly: true);
+            op.SetChainArray(chains);
+            double toolDia = FindTool(a.Int("tool_number")).Diameter;
+            Result? entry = null;
+            // After the caller's parameters (an EntryMode set there would undo a switch to ramp), before the commit.
+            var r = Finish(op, a, "Pocket", baseline, () => entry = FitHelixEntry((PocketOperation)op, chains, toolDia));
+            if (entry is not null)
+            {
+                r["entry"] = entry;
+                if (entry.TryGetValue("warning", out var ew)) r["warning"] = r.TryGetValue("warning", out var w) ? $"{w} {ew}" : ew;
+            }
+            return r;
+        }
+
+        /// <summary>
+        /// Sizes the pocket's helix entry to the narrowest boundary. Mastercam's defaults (.25 minimum radius in an inch part)
+        /// did not fit a keyway, and Mastercam then plunged straight into 4140 without saying so. Returns what was set.
+        /// </summary>
+        private static Result? FitHelixEntry(PocketOperation op, Chain[] chains, double toolDia)
+        {
+            var e = op.PocketRoughEntry;
+            if (e.EntryMode != PocketRoughEntryMode.Helix) return null;
+            var outer = OuterChains(chains);
+            var widths = outer.Select(ch => NarrowestWidth(Math.Abs(ch.Area), Math.Abs(ch.Perimeter))).Where(w => w > 0).ToList();
+            if (widths.Count == 0) return null;
+            double width = widths.Min();
+            var h = e.Helix;
+            double room = (width - toolDia) / 2 - Math.Max(0, h.ClearanceXY);
+            var r = new Result { ["narrowest_width"] = Math.Round(width, 4) };
+            if (room < 0.05 * toolDia)
+            {
+                // No helix fits: a ramp along the pocket still enters at an angle; a plunge would not.
+                e.EntryMode = PocketRoughEntryMode.Ramp;
+                op.PocketRoughEntry = e;
+                r["mode"] = "ramp";
+                r["warning"] = $"No helix fits the {width:0.####} wide pocket with a {toolDia:0.####} tool, so the entry is a ramp. " +
+                    "Check the entry in the backplot; pre-drill if the tool cannot ramp.";
+                return r;
+            }
+            if (h.MaxRadius > room) h.MaxRadius = room;
+            if (h.MinRadius > h.MaxRadius) h.MinRadius = Math.Round(h.MaxRadius * 0.5, 6);
+            e.Helix = h;
+            op.PocketRoughEntry = e;
+            r["mode"] = "helix";
+            r["min_radius"] = Math.Round(h.MinRadius, 6);
+            r["max_radius"] = Math.Round(h.MaxRadius, 6);
+            return r;
+        }
+
+        /// <summary>
+        /// The width of a rectangle with this area and perimeter (exact for rectangles, slots and keyways); when there is
+        /// none (a round pocket), the width of a circle: 4A/P.
+        /// </summary>
+        internal static double NarrowestWidth(double area, double perimeter)
+        {
+            if (area <= 0 || perimeter <= 0) return 0;
+            double disc = perimeter * perimeter - 16 * area;
+            return disc >= 0 ? (perimeter - Math.Sqrt(disc)) / 4 : 4 * area / perimeter;
+        }
+
+        /// <summary>Closed chains that are not inside another chain's bounding box (the islands are).</summary>
+        private static List<Chain> OuterChains(Chain[] chains)
+        {
+            static (double[] Lo, double[] Hi) Box(Chain ch)
+            {
+                var pts = (ChainManager.GetGeometryInChain(ch) ?? Array.Empty<CurveGeometry>())
+                    .SelectMany(g => new[] { g.EndPoint1, g.EndPoint2 }).ToList();
+                if (pts.Count == 0) return (new double[3], new double[3]);
+                return (new[] { pts.Min(p => p.x), pts.Min(p => p.y), pts.Min(p => p.z) }, new[] { pts.Max(p => p.x), pts.Max(p => p.y), pts.Max(p => p.z) });
+            }
+            var closed = chains.Where(c => c.IsClosed).Select(c => (Chain: c, Box: Box(c))).ToList();
+            bool Inside((double[] Lo, double[] Hi) a, (double[] Lo, double[] Hi) b) =>
+                Enumerable.Range(0, 3).All(k => a.Lo[k] >= b.Lo[k] - 1e-6 && a.Hi[k] <= b.Hi[k] + 1e-6) &&
+                Enumerable.Range(0, 3).Any(k => a.Lo[k] > b.Lo[k] + 1e-6 || a.Hi[k] < b.Hi[k] - 1e-6);
+            return closed.Where(x => !closed.Any(y => !ReferenceEquals(x.Chain, y.Chain) && Inside(x.Box, y.Box))).Select(x => x.Chain).ToList();
         }
 
         [Command("create_facing", Description = "Face mill. Args: tool_number, depth (final Z), chain (boundary to face; usually the part outline), style (zigzag, one_way, one_pass, dynamic), stepover (max stepover distance; default 75% of the tool), across_overlap (default 50), along_overlap (default 110) (percent of tool diameter; stored by Mastercam as a distance), leave_stock_floor (default 0), depth_cuts {max_rough_step, finish_cuts, finish_step}, linking, feeds, name, parameters. " + ChainHelp)]
@@ -432,13 +535,21 @@ namespace McamMcp.Commands
             {
                 int level = c.OptInt("level", 0);
                 double tol = SettingsManager.Metric ? 0.01 : 0.0005;
-                var curves = (SearchManager.GetGeometry() ?? Array.Empty<Geometry>()).OfType<CurveGeometry>()
+                var candidates = (SearchManager.GetGeometry() ?? Array.Empty<Geometry>()).OfType<CurveGeometry>()
                     .Where(g => !g.Blanked && (level <= 0 || g.Level == level)).ToList();
+                // Without a level, hidden levels are left out (imported models keep wireframe on hidden levels); a level
+                // asked for by number is used even when it is hidden.
+                var curves = level > 0 ? candidates : candidates.Where(g => LevelsManager.IsLevelVisible(g.Level)).ToList();
                 var flat = curves.Select(g => (Curve: g, Depth: FlatDepth(g, plane, tol))).Where(x => x.Depth is not null).ToList();
                 if (flat.Count == 0)
+                {
+                    var hidden = candidates.Except(curves).Select(g => g.Level).Distinct().OrderBy(l => l).ToList();
                     throw new CommandException(curves.Count == 0
-                        ? "Chaining found no curves. Check the level (list_levels, list_geometry)."
+                        ? hidden.Count > 0
+                            ? $"No curves on visible levels. {candidates.Count - curves.Count} curves are on hidden level(s) {string.Join(", ", hidden)}: pass chain.level to chain them."
+                            : "Chaining found no curves. Check the level (list_levels, list_geometry)."
                         : $"None of the {curves.Count} curves lie flat in plane {plane.ViewName}. Pass plane, or chain.entity_ids.", "NoChains");
+                }
                 if (c.Has("depth"))
                 {
                     var raw = c.Raw.GetProperty("depth");
@@ -474,7 +585,8 @@ namespace McamMcp.Commands
             {
                 ViewManager.CPlane = plane;
                 ClearChaining();
-                IEnumerable<Chain> chains = ChainManager.ChainGeometry(geo) ?? Array.Empty<Chain>();
+                IEnumerable<Chain> chains;
+                using (new LevelsShown(geo)) chains = ChainManager.ChainGeometry(geo) ?? Array.Empty<Chain>();
                 if (!byId && c.Bool("closed_only", closedOnly)) chains = chains.Where(x => x.IsClosed);
                 var result = chains.ToArray();
                 if (result.Length == 0)
@@ -512,6 +624,29 @@ namespace McamMcp.Commands
                 foreach (int id in selected)
                     if (Geometry.RetrieveEntity(id) is { } g) { g.Selected = true; g.Commit(); }
                 ViewManager.CPlane = cplane;
+            }
+        }
+
+        /// <summary>
+        /// Makes the hidden levels of <paramref name="geo"/> visible until disposed. ChainGeometry finds nothing on a hidden
+        /// level ("NoChains" for curves that were given by id), so their levels are shown while chaining.
+        /// </summary>
+        internal sealed class LevelsShown : IDisposable
+        {
+            private readonly List<int> _levels;
+
+            public LevelsShown(IEnumerable<Geometry> geo)
+            {
+                _levels = geo.Select(g => g.Level).Distinct().Where(l => !LevelsManager.IsLevelVisible(l)).ToList();
+                foreach (int l in _levels) LevelsManager.SetLevelVisible(l, true);
+            }
+
+            public IReadOnlyList<int> Levels => _levels;
+
+            public void Dispose()
+            {
+                foreach (int l in _levels) LevelsManager.SetLevelVisible(l, false);
+                if (_levels.Count > 0) GraphicsManager.Repaint(true);
             }
         }
 
@@ -659,7 +794,7 @@ namespace McamMcp.Commands
         }
 
         /// <summary>Tool, feeds, linking, extra parameters, commit, regenerate.</summary>
-        private static Result Finish(Operation op, Args a, string kind, OperationBaseline.Note baseline)
+        private static Result Finish(Operation op, Args a, string kind, OperationBaseline.Note baseline, Action? beforeCommit = null)
         {
             if (GroupManager.GetActiveMachineGroup() is null)
                 throw new CommandException("The part has no machine group. create_machine_group first.", "NoMachineGroup");
@@ -722,6 +857,7 @@ namespace McamMcp.Commands
 
             NoStockPreview(op);
             var applied = a.Has("parameters") ? ParameterPaths.Apply(op, a.Raw.GetProperty("parameters")) : new List<string>();
+            beforeCommit?.Invoke();
             // Oscillate contours go Oscillate.MaximumDepth (default .5) *below* the contour depth: asked for Z-.75, the tool
             // reached Z-1.25. Keep the requested depth as the deepest point by raising the contour depth.
             double oscillateRaise = 0;
@@ -840,6 +976,7 @@ namespace McamMcp.Commands
             var op = OperationCommands.EditableOp(a.Int("id"));
             if (!a.Has("parameters")) throw new CommandException("Missing 'parameters'", "ArgumentError");
             OperationCommands.RequireUnlocked(op);
+            var order = OperationCommands.AllIds();
             var applied = ParameterPaths.Apply(op, a.Raw.GetProperty("parameters"));
             NoStockPreview(op);
             if (!CommitOp(op))
@@ -847,6 +984,7 @@ namespace McamMcp.Commands
             var r = OperationCommands.Describe(op);
             r["parameters_set"] = applied;
             OperationCommands.RegenerateEdited(op, r);
+            OperationCommands.NoteOrderChange(order, r);
             return r;
         }
 

@@ -195,10 +195,15 @@ namespace McamMcp
             var texts = new List<string>();
             EnumChildWindows(h, (c, _) =>
             {
-                // The message is in a Static, or (Mastercam's own warnings) a read-only Edit.
+                // The message is in a Static, or (Mastercam's own warnings) a read-only Edit. Message lists (the post
+                // processor's errors) are in a multi-line Edit, a rich edit or a list box.
                 string cls = ClassOf(c);
-                bool readOnlyEdit = cls == "Edit" && (GetWindowLongPtr(c, GWL_STYLE).ToInt64() & ES_READONLY) != 0;
-                if ((cls == "Static" || readOnlyEdit) && IsWindowVisible(c) && TextOf(c) is { Length: > 0 } t) texts.Add(t);
+                if (!IsWindowVisible(c)) return true;
+                long style = GetWindowLongPtr(c, GWL_STYLE).ToInt64();
+                bool edit = cls == "Edit" && (style & (ES_READONLY | ES_MULTILINE)) != 0;
+                bool rich = cls.StartsWith("RichEdit", StringComparison.OrdinalIgnoreCase);
+                if ((cls == "Static" || edit || rich) && TextOf(c) is { Length: > 0 } t) texts.Add(t);
+                else if (cls == "ListBox") texts.AddRange(ListItems(c));
                 return true;
             }, IntPtr.Zero);
             return new Result
@@ -251,6 +256,19 @@ namespace McamMcp
             return sb.ToString();
         }
 
+        private static IEnumerable<string> ListItems(IntPtr list)
+        {
+            int n = (int)SendMessage(list, LB_GETCOUNT, IntPtr.Zero, null);
+            for (int i = 0; i < Math.Min(n, 500); i++)
+            {
+                int len = (int)SendMessage(list, LB_GETTEXTLEN, (IntPtr)i, null);
+                if (len <= 0) continue;
+                var sb = new StringBuilder(len + 1);
+                SendMessage(list, LB_GETTEXT, (IntPtr)i, sb);
+                if (sb.Length > 0) yield return sb.ToString();
+            }
+        }
+
         private static string TextOf(IntPtr h)
         {
             int len = GetWindowTextLength(h);
@@ -261,7 +279,8 @@ namespace McamMcp
         }
 
         private const int GWL_STYLE = -16;
-        private const long BS_TYPEMASK = 0xF, BS_PUSHBUTTON = 0, BS_DEFPUSHBUTTON = 1, BS_OWNERDRAW = 0xB, ES_READONLY = 0x800;
+        private const long BS_TYPEMASK = 0xF, BS_PUSHBUTTON = 0, BS_DEFPUSHBUTTON = 1, BS_OWNERDRAW = 0xB, ES_READONLY = 0x800, ES_MULTILINE = 0x4;
+        private const uint LB_GETTEXT = 0x0189, LB_GETTEXTLEN = 0x018A, LB_GETCOUNT = 0x018B;
         private const uint BM_CLICK = 0x00F5;
         private const uint WM_COMMAND = 0x0111;
         private const int IDCANCEL = 2;
@@ -278,5 +297,6 @@ namespace McamMcp
         [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] private static extern IntPtr GetWindowLongPtr(IntPtr h, int index);
         [DllImport("user32.dll")] private static extern int GetDlgCtrlID(IntPtr h);
         [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr SendMessage(IntPtr h, uint msg, IntPtr w, StringBuilder? l);
     }
 }

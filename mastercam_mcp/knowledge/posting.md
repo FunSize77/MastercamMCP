@@ -7,6 +7,9 @@
    * `post_errors: true`: the post processor reported errors (often a tool plane the machine cannot reach), or
      `unreachable_planes` lists tool planes that one rotary axis cannot all reach. The NC file exists but must not be
      run until the cause is known. A job on a single plane is not checked (see `planes`).
+   * `post_messages`: the lines the post processor logged (its `.err` file next to the NC), e.g.
+     `RUN TIME -OPID(10)- Only single-axis rotation is allowed!`. OPID is the operation id: start there.
+   * `nci_names`: the operations write more than one NCI file, so each NC file holds only part of the job.
 4. `check_nc_file {path, travel_limits, stock_top_z}`: F0, spindle off while cutting, H/D not matching the tool,
    rapids into the stock zone, moves outside the travel, cycle bottom above R, missing M30; per-tool Z range, feeds
    and speeds. Give it the machine's travel in program coordinates when you know them.

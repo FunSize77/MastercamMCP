@@ -257,6 +257,45 @@ def test_post_errors_are_flagged(fake, tmp_path, monkeypatch):
     assert "post_errors" not in workflows.flag_post_errors({"files": []})
 
 
+def test_post_log_errors_are_shown(fake, tmp_path, monkeypatch):
+    monkeypatch.delenv("MCAM_MCP_ALLOWED_DIRS", raising=False)
+    post = fake.cmd_post_operations
+    reason = "RUN TIME -OPID(10)- Only single-axis rotation is allowed!  Angles may be incorrect."
+    fake.cmd_post_operations = lambda **kw: {**post(**kw), "post_messages": [reason]}
+    fake.file = str(tmp_path / "a.mcam")
+    out = structured(run(_call, create_server(fake), "post_process", {"output_dir": str(tmp_path)}))
+    assert out["post_errors"] is True and "OPID(10)" in out["warning"] and "Do not run" in out["warning"]
+
+    # Informational log lines alone do not flag the post.
+    assert "post_errors" not in workflows.flag_post_errors({"files": [], "post_messages": ["Using output units: inch"]})
+    many = workflows.flag_post_errors({"post_messages": [f"RUN TIME -OPID({i})- x" for i in range(12)]})
+    assert "+2 more" in many["warning"]
+
+
+def test_new_safety_args_are_forwarded(fake, tmp_path, monkeypatch):
+    monkeypatch.delenv("MCAM_MCP_ALLOWED_DIRS", raising=False)
+    echo = lambda name: (lambda **kw: {"command": name, "args": kw})
+    for name in ("export_file", "update_plane"):
+        setattr(fake, "cmd_" + name, echo(name))
+    server = create_server(fake)
+
+    async def go():
+        tool = structured(await _call(server, "create_tool", {"type": "chamfer_mill", "diameter": 0.5, "tip_diameter": 0.02}))
+        assert tool["tip_diameter"] == 0.02
+        sent = structured(await _call(server, "export_file", {"path": str(tmp_path / "a.step")}))["args"]
+        assert sent["visible_only"] is True and "levels" not in sent
+        sent = structured(await _call(server, "export_file", {"path": str(tmp_path / "a.step"), "levels": [1, 3]}))["args"]
+        assert sent["levels"] == [1, 3]
+        sent = structured(await _call(server, "update_plane", {"name": "FRONT G55", "work_offset": 1}))["args"]
+        assert sent["update_operations"] is True
+        sent = structured(await _call(server, "update_plane", {"name": "FRONT G55", "work_offset": 1, "update_operations": False}))["args"]
+        assert sent["update_operations"] is False
+        bad = await _call(server, "create_tool", {"type": "chamfer_mill", "diameter": 0.5, "tip_diameter": -1})
+        assert isinstance(bad, Exception) or is_error(bad)
+
+    run(go)
+
+
 def test_model_tools_forward_args(fake):
     echo = lambda name: (lambda **kw: {"command": name, "args": kw})
     for name in ("get_state", "create_geometry", "create_plane", "set_planes", "move_operations", "copy_operations", "create_toolpath_group"):
